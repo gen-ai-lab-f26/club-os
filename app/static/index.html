@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Docket, President's Desk</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <nav class="side" aria-label="Docket">
+    <div class="sl"><div class="logo"><i></i>Docket</div><span class="date" id="today"></span></div>
+    <div class="nav" id="nav"></div>
+    <div class="srcline" id="srcline"></div>
+    <button class="primary pastebtn" data-paste>Paste a chat</button>
+  </nav>
+  <main class="gut"><div class="wrap" id="view"></div></main>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+<div class="scrim" id="scrim"></div>
+<aside class="sheet" id="sheet" aria-hidden="true" aria-label="Details"></aside>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

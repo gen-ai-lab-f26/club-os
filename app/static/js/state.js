@@ -1,0 +1,233 @@
+// What Docket knows right now, and every way it can change. Nothing here touches the page.
+// It lives in memory, so a refresh goes back to the sample data.
+import { data } from './data.js';
+import { clip } from './format.js';
+
+const copy = (value) => JSON.parse(JSON.stringify(value));
+
+export const state = {
+  events: copy(data.events),
+  decisions: copy(data.decisions),
+  chats: copy(data.chats),
+
+  // what's on screen
+  view: 'decisions',   // or 'events'
+  open: data.decisions[0]?.id ?? null, // the decision that's unfolded
+  flash: null,         // the decision to highlight
+  menu: null,          // the open status menu, as "eventId:taskIndex"
+  picks: {},           // decision id -> chosen option
+  edits: {},           // decision id -> edited reply
+  lastDecided: null,   // for Undo
+
+  // the paste panel
+  source: data.sample.source,
+  text: '',
+  sorting: false,
+  error: '',
+  review: null,        // { messages, updates, rows, names }
+  pastes: 0,
+};
+
+let nextId = 1;
+const newId = (prefix) => prefix + nextId++;
+
+// ---------- looking things up ----------
+
+export const findEvent = (id) => state.events.find((event) => event.id === id);
+export const findDecision = (id) => state.decisions.find((decision) => decision.id === id);
+
+export function placeOf(decisionId) {
+  for (const event of state.events) {
+    const task = event.tasks.find((t) => t.decision === decisionId);
+    if (task) return { event, task };
+  }
+  return null;
+}
+
+// Still waiting on the president. Removing an event removes its decisions too.
+export const isOpen = (task) => Boolean(task.decision) && findDecision(task.decision).chosen === undefined;
+export const openDecisions = () => state.decisions.filter((d) => d.chosen === undefined && placeOf(d.id));
+
+// Where a quote came from: the message plus its chat.
+export function readProof(proof) {
+  const chat = state.chats[proof.chat];
+  return { chat, message: chat.messages[proof.index] };
+}
+
+// ---------- events and tasks ----------
+
+export function addEvent(name) {
+  const event = { id: newId('event'), name, date: null, source: null, mine: true, tasks: [] };
+  state.events.push(event);
+  return event;
+}
+
+export function removeEvent(id) {
+  const event = findEvent(id);
+  state.events = state.events.filter((e) => e !== event);
+  if (!openDecisions().some((d) => d.id === state.open)) state.open = openDecisions()[0]?.id ?? null;
+  return event;
+}
+
+export function addTask(event, name) {
+  const task = { task: name, status: 'not_started', detail: '' };
+  event.tasks.push(task);
+  return task;
+}
+
+// Every status change is kept, with the quotes behind it or a note that the president did it.
+function setStatus(task, status, proof) {
+  task.status = status;
+  (task.history ||= []).push({ status, proof });
+}
+
+export function setStatusByHand(task, status) {
+  setStatus(task, status, null);
+  task.fromChat = false;
+}
+
+// ---------- decisions ----------
+
+export function decide(id) {
+  const decision = findDecision(id);
+  const { task } = placeOf(id);
+  const option = decision.options[state.picks[id]];
+  const result = option.result || { status: 'confirmed', detail: 'You chose: ' + option.label };
+  decision.chosen = state.picks[id];
+  decision.before = { detail: task.detail, history: copy(task.history || []) };
+  setStatus(task, result.status, null);
+  task.detail = result.detail;
+  state.lastDecided = id;
+  state.open = openDecisions()[0]?.id ?? null;
+}
+
+// Used by both Undo and Reopen.
+export function reopen(id) {
+  const decision = findDecision(id);
+  const { task } = placeOf(id);
+  task.status = 'needs_you';
+  task.detail = decision.before.detail;
+  task.history = decision.before.history;
+  delete decision.chosen;
+  delete decision.before;
+  state.lastDecided = null;
+  state.open = id;
+  state.view = 'decisions';
+}
+
+// ---------- reviewing a sorted chat ----------
+
+// One row per message and destination. Nothing changes until applyReview().
+export function startReview({ messages, updates }) {
+  const rows = [];
+  for (const message of messages) {
+    const mine = updates.filter((u) => u.quotes.some((q) => q.id === message.id));
+    if (!mine.length) rows.push({ message, updates: [], to: 'skip', newName: null });
+    for (const update of mine) {
+      const same = rows.find((r) => r.message === message && r.to === update.event && r.newName === update.new_event);
+      if (same) same.updates.push(update);
+      else rows.push({ message, updates: [update], to: update.event, newName: update.new_event });
+    }
+  }
+  state.review = { messages, updates, rows, names: {} };
+}
+
+export function moveRow(index, to) {
+  const { rows } = state.review;
+  const suggested = rows.find((r) => r.to === 'new');
+  rows[index].newName = to === 'new' ? (suggested ? suggested.newName : 'New thread') : null;
+  rows[index].to = to;
+}
+
+const sameQuote = (a, b) => a.who === b.who && a.time === b.time && a.text === b.text;
+
+// True if this task already holds the quote, so pasting the same chat twice changes nothing.
+function hasQuote(task, message) {
+  const proofs = (task.history || []).flatMap((h) => h.proof || []);
+  if (task.decision) proofs.push(...findDecision(task.decision).proof);
+  return proofs.some((p) => sameQuote(readProof(p).message, message));
+}
+
+function applyUpdate(event, update, messages, chat) {
+  let task = event.tasks.find((t) => t.task.toLowerCase() === update.task.toLowerCase());
+  if (task && messages.every((m) => hasQuote(task, m))) return null;
+  const proof = messages.map((m) => ({ chat, index: m.id - 1, fresh: true }));
+  task ||= addTask(event, update.task);
+  task.fromChat = true;
+
+  if (isOpen(task)) {
+    // Only the president closes a decision. The chat just adds to it.
+    findDecision(task.decision).proof.push(...proof);
+    task.detail = update.detail || task.detail;
+  } else if (update.decision) {
+    const decision = {
+      due: 'New', to: messages[0].who || 'them', stakes: `Raised in ${state.source}.`,
+      ...copy(update.decision), id: newId('decision'), proof,
+    };
+    state.decisions.unshift(decision);
+    task.decision = decision.id;
+    task.detail = update.detail || decision.title;
+    setStatus(task, 'needs_you', proof);
+    return { decision: decision.id };
+  } else {
+    setStatus(task, update.status, proof);
+    task.detail = update.detail || clip(messages[0].text);
+  }
+  return {};
+}
+
+// A message with no known task becomes its own task, so it can't overwrite another one.
+function fileMessage(event, message, chat) {
+  if (event.tasks.some((t) => hasQuote(t, message))) return false;
+  const task = addTask(event, 'From ' + (message.who || 'chat'));
+  task.detail = clip(message.text);
+  task.fromChat = true;
+  setStatus(task, 'not_started', [{ chat, index: message.id - 1, fresh: true }]);
+  return true;
+}
+
+export function applyReview() {
+  const { messages, updates, rows, names } = state.review;
+  const chat = newId('paste');
+  state.chats[chat] = { title: state.source, sub: 'Pasted today', messages };
+
+  const eventFor = (row) => {
+    if (row.to !== 'new') return findEvent(row.to);
+    const name = (names[row.newName] ?? row.newName).trim() || 'New thread';
+    return state.events.find((e) => e.name.toLowerCase() === name.toLowerCase()) || addEvent(name);
+  };
+
+  const touched = new Set();
+  let newDecision = null;
+  const touch = (event) => {
+    touched.add(event.id);
+    delete event.staleSince;
+    event.updatedFrom = state.source;
+  };
+
+  for (const update of updates.filter((u) => u.task)) {
+    // Usually one event. More only if the president split the quotes up.
+    const byEvent = new Map();
+    for (const row of rows.filter((r) => r.to !== 'skip' && r.updates.includes(update))) {
+      const event = eventFor(row);
+      byEvent.set(event, [...(byEvent.get(event) || []), row.message]);
+    }
+    for (const [event, quoted] of byEvent) {
+      const changed = applyUpdate(event, update, quoted, chat);
+      if (changed) touch(event);
+      if (changed?.decision) newDecision = changed.decision;
+    }
+  }
+  for (const row of rows.filter((r) => r.to !== 'skip' && !r.updates.some((u) => u.task))) {
+    const event = eventFor(row);
+    if (fileMessage(event, row.message, chat)) touch(event);
+  }
+
+  state.pastes += 1;
+  state.review = null;
+  state.text = '';
+  if (newDecision) state.open = newDecision;
+  state.flash = newDecision;
+  state.view = newDecision ? 'decisions' : 'events';
+  return { touched: [...touched], newDecision };
+}

@@ -62,4 +62,15 @@ Pull before you start (`git pull`), commit when something works, and push when y
 
 ## Running it
 
-[Ask your agent to write the exact install and run commands here and in `AGENTS.md`.]
+You need Python 3 and a browser. There is nothing to install or build. From the repo folder:
+
+```bash
+python3 -m http.server 8000 --bind 127.0.0.1 --directory app/static
+```
+
+Then open http://127.0.0.1:8000. Press Ctrl+C to stop. Opening `index.html` directly won't work, because browsers block JavaScript modules on `file://` pages.
+
+This is the front end only. Sorting uses simple keyword rules written for the sample chat, not AI, and a refresh resets everything.
+
+- **Sample data:** `app/static/js/data.js`
+- **Sorting:** `sortChat(text, events)` in `app/static/js/api.js`, which will call `/api/sort` once the backend is ready
