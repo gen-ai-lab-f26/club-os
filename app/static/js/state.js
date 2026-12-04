@@ -24,7 +24,7 @@ export const state = {
   text: '',
   sorting: false,
   error: '',
-  review: null,        // { messages, updates, rows, names }
+  review: null,        // { messages, updates, notice, rows, names }
   pastes: 0,
 };
 
@@ -70,7 +70,7 @@ export function removeEvent(id) {
 }
 
 export function addTask(event, name) {
-  const task = { task: name, status: 'not_started', detail: '' };
+  const task = { id: newId('task'), task: name, status: 'not_started', detail: '' };
   event.tasks.push(task);
   return task;
 }
@@ -92,7 +92,8 @@ export function decide(id) {
   const decision = findDecision(id);
   const { task } = placeOf(id);
   const option = decision.options[state.picks[id]];
-  const result = option.result || { status: 'confirmed', detail: 'You chose: ' + option.label };
+  // Copying a reply doesn't mean anyone has agreed yet, so the default is asked.
+  const result = option.result || { status: 'asked', detail: 'You chose: ' + option.label };
   decision.chosen = state.picks[id];
   decision.before = { detail: task.detail, history: copy(task.history || []) };
   setStatus(task, result.status, null);
@@ -118,7 +119,7 @@ export function reopen(id) {
 // ---------- reviewing a sorted chat ----------
 
 // One row per message and destination. Nothing changes until applyReview().
-export function startReview({ messages, updates }) {
+export function startReview({ messages, updates, notice }) {
   const rows = [];
   for (const message of messages) {
     const mine = updates.filter((u) => u.quotes.some((q) => q.id === message.id));
@@ -129,7 +130,7 @@ export function startReview({ messages, updates }) {
       else rows.push({ message, updates: [update], to: update.event, newName: update.new_event });
     }
   }
-  state.review = { messages, updates, rows, names: {} };
+  state.review = { messages, updates, notice, rows, names: {} };
 }
 
 export function moveRow(index, to) {
@@ -149,7 +150,8 @@ function hasQuote(task, message) {
 }
 
 function applyUpdate(event, update, messages, chat) {
-  let task = event.tasks.find((t) => t.task.toLowerCase() === update.task.toLowerCase());
+  let task = event.tasks.find((t) => t.id === update.taskId)
+    || event.tasks.find((t) => t.task.toLowerCase() === update.task.toLowerCase());
   if (task && messages.every((m) => hasQuote(task, m))) return null;
   const proof = messages.map((m) => ({ chat, index: m.id - 1, fresh: true }));
   task ||= addTask(event, update.task);
@@ -170,7 +172,8 @@ function applyUpdate(event, update, messages, chat) {
     setStatus(task, 'needs_you', proof);
     return { decision: decision.id };
   } else {
-    setStatus(task, update.status, proof);
+    // Needs you without a decision has nothing to decide, for example after moving a message.
+    setStatus(task, update.status === 'needs_you' ? 'asked' : update.status, proof);
     task.detail = update.detail || clip(messages[0].text);
   }
   return {};

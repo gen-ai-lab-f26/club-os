@@ -38,14 +38,19 @@ function previewText(rows) {
   const lines = rows.flatMap((row) => {
     const known = row.updates.filter((u) => u.task);
     if (!known.length) return [`Adds a task from ${row.message.who || 'this message'}`];
-    return known.map((u) => u.change || (u.decision ? `A new call for you, ${u.decision.title}`
-      : `${u.task} is now ${STATUS[u.status].label.toLowerCase()}`));
+    return known.map((u) => {
+      if (u.change) return u.change;
+      if (u.conflict) return `Messages disagree on ${u.task}. Asked, with both quotes`;
+      if (u.decision) return `A new call for you, ${u.decision.title}`;
+      if (u.status === 'needs_you') return `Adds context to your ${u.task} call`;
+      return `${u.task} is now ${STATUS[u.status].label.toLowerCase()}${u.detail ? `, ${u.detail.replace(/[.。]$/, '')}` : ''}`;
+    });
   });
   return [...new Set(lines)].join('. ') + '.';
 }
 
 function reviewHtml() {
-  const { messages, rows, names } = state.review;
+  const { messages, rows, names, notice } = state.review;
   const list = (wanted) => rows.map((row, i) => (wanted(row) ? rowHtml(row, i) : '')).join('');
   const kept = new Set(rows.filter((r) => r.to !== 'skip').map((r) => r.message.id)).size;
   const skipped = rows.filter((r) => r.to === 'skip').length;
@@ -61,7 +66,7 @@ function reviewHtml() {
     <div class="field"><label class="lbl" for="name-${i}">Thread name</label><input id="name-${i}" data-new-name="${esc(name)}" value="${esc(names[name] ?? name)}"></div></div>`).join('');
 
   return `${header('Check before it\'s filed')}<div class="sb"><div><h2>${kept} of ${messages.length} messages are about your threads</h2>
-    <p class="muted">Wrong thread? Move it. Nothing changes until you apply.</p></div>${groups}${suggestions}
+    <p class="muted">Wrong thread? Move it. Nothing changes until you apply.</p></div>${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ''}${groups}${suggestions}
     ${skipped ? `<details class="skip"><summary>Skipped<span>${skipped} message${skipped === 1 ? '' : 's'} of small talk. Show</span></summary>${list((r) => r.to === 'skip')}</details>` : ''}
     <div class="actions"><button class="primary" data-apply>Apply to my threads</button><button class="ghost" data-back>Back</button></div></div>`;
 }
