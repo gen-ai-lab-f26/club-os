@@ -49,13 +49,13 @@ class Saving(unittest.TestCase):
         self.storage = {}
         self.load(["click", "clear", "sample"])
 
-    def load(self, *steps, sort=None, full=False):
+    def load(self, *steps, sort=None, full=False, slack=False):
         """Open the page, do the steps and keep what it saved. Calling it again is a refresh."""
         answers, self.requests = [], []
         while True:
             with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8") as setup:
                 json.dump({"root": str(app.STATIC), "storage": self.storage, "steps": steps,
-                           "answers": answers, "storageFull": full}, setup)
+                           "answers": answers, "storageFull": full, "slack": slack}, setup)
                 setup.flush()
                 done = subprocess.run([str(JSC), "-m", str(ROOT / "tests" / "fake_browser.js"), "--", setup.name],
                                       capture_output=True, text=True, timeout=30)
@@ -104,7 +104,7 @@ class Saving(unittest.TestCase):
     def test_decision_survives_and_can_be_reopened(self):
         self.load(["click", "option", "room:0"], ["click", "decide", "room"])
         self.assertIn("Approved. Waiting for the KMC booking.", self.load(["click", "nav", "events"])["view"])
-        self.load(["click", "nav", "events"], ["click", "reopen", "room"])
+        self.load(["click", "nav", "events"], ["click", "menu", "gm:0"], ["click", "reopen", "room"])
         self.assertEqual(self.tasks()["gm-room"]["status"], "needs_you")
 
     def test_tomorrow_it_no_longer_says_today(self):
@@ -190,7 +190,8 @@ class Saving(unittest.TestCase):
                      for name, status, n in (("Venue", "Confirmed", 2), ("Flyer", "Asked", 5))]
             return app.make_response(messages, [], [app.make_new_event("Friday mixer", tasks, [messages[1], messages[4]])], "ai")
         page = self.load(["click", "setup-done"], *paste(DAY_1)[1:], sort=sort)
-        self.assertIn("Venue is now confirmed. Flyer is now asked.", page["sheet"])
+        self.assertIn("Venue New task → Confirmed", page["sheet"])
+        self.assertIn("Flyer New task → Asked", page["sheet"])
         self.load(*paste(DAY_1), ["click", "apply"], sort=sort)
         (event,) = self.board()["events"]
         self.assertEqual([(t["task"], t["status"]) for t in event["tasks"]], [("Venue", "confirmed"), ("Flyer", "asked")])

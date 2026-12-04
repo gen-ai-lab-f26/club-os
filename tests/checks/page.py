@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 STATIC = Path(__file__).resolve().parent.parent.parent / "app" / "static"
-FILES = ("format", "api", "state", "view-decisions", "view-events", "view-panel")
+FILES = ("format", "api", "state", "questions", "view-questions", "view-decisions", "view-events", "view-panel")
 
 REPLAY = """
 function run() {

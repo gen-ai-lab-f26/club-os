@@ -13,9 +13,12 @@
   <nav class="side" aria-label="Docket">
     <div class="sl"><div class="logo"><i></i>Docket</div><span class="date" id="today"></span></div>
     <div class="nav" id="nav"></div>
-    <div class="srcline" id="srcline"></div>
-    <button class="primary pastebtn" data-paste>Paste a chat</button>
-    <button class="link startover" data-start-over>Start over</button>
+    <div class="add">
+      <div class="src" id="slack"></div>
+      <div class="src"><button class="primary" data-paste>Paste a chat</button><div class="when" id="srcline"></div></div>
+      <button class="link" data-note>Quick note</button>
+    </div>
+    <button class="quiet startover" data-start-over>Start over</button>
   </nav>
   <main class="gut"><div class="wrap" id="view"></div></main>
 </div>

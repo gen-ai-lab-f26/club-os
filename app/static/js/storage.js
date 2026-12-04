@@ -44,3 +44,25 @@ export function saveCode(value) {
     localStorage.setItem('docket-code', code);
   } catch { /* same */ }
 }
+
+// When the last visit ended, so the page can mark what changed since. An hour away ends a visit.
+const VISIT = 'docket-visit';
+const HOUR = 36e5;
+let visit = null;
+
+export function startVisit() {
+  const now = Date.now();
+  try {
+    visit = JSON.parse(localStorage.getItem(VISIT));
+  } catch { /* treat it as a first visit */ }
+  if (!visit?.seen) visit = { from: now, seen: now };
+  else if (now - visit.seen > HOUR) visit.from = visit.seen;
+  return visit.from;
+}
+
+export function stillHere() {
+  visit.seen = Date.now();
+  try {
+    localStorage.setItem(VISIT, JSON.stringify(visit));
+  } catch { /* storage is off, so nothing is marked next time */ }
+}

@@ -4,7 +4,7 @@
 
 ## 1. Who is it for?
 - **The person.** A student club president whose events are scattered across group chats, especially big WeChat groups that mix Chinese and English.
-- **How we'll reach them to test.** Two or three presidents paste their own chats for three days, with no coaching.
+- **How we'll reach them to test.** Two or three presidents each try Docket in person on our laptop, in one 15-minute session with no coaching. We click Start over between people.
 
 ## 2. Their workflow today, and with our product
 - **Today.** The president scrolls through long group chats to work out what changed for each event, who is waiting on them and what is still open. Then they keep it in their head or retype it somewhere else.
@@ -31,7 +31,8 @@ Start with presidents of NYU student clubs that run on WeChat. Ask each early te
 
 ## 8. Not building (yet)
 - Automatic posting or messaging
-- Automatic import from WeChat, Slack or email
+- Automatic import from WeChat or email
+- Slack for real clubs. For now Docket reads only a test workspace with made-up messages. It reads the last 24 hours when the page opens, at most once an hour, and changes nothing until the president applies it
 - Reading screenshots
 - Room reservations or reimbursement processing
 - Accounts or a board shared with the e-board
@@ -39,6 +40,6 @@ Start with presidents of NYU student clubs that run on WeChat. Ask each early te
 The board is saved only in the browser where it was made, so it doesn't follow the president to another device.
 
 ## 9. Riskiest assumption
-**First, the habit.** Presidents may not paste their chats every day. If they stop, the board goes out of date and Docket is no better than scrolling. We'll ask two or three presidents to use it for three days without reminders and count the days they paste.
+**First, the habit.** Presidents may not paste their chats every day. If they stop, the board goes out of date and Docket is no better than scrolling. The daily habit is not tested yet because of time. Next, we'll ask two or three presidents to use it for three days without reminders and count the days they paste.
 
 **Second, model accuracy.** A cheap model may miss or misplace an update in a long, messy chat. One version we dropped put a new room on the wrong event in 4 of 10 runs. Our chats so far are all made up, so we still need to see how Docket handles the way real clubs talk.

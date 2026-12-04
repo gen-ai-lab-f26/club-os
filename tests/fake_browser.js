@@ -31,6 +31,7 @@ const answers = [...SETUP.answers];
 let request = null; // a sort this run has no answer for yet
 globalThis.fetch = async (url, options) => {
   if (!options) return { json: async () => JSON.parse(readFile(root + '/data.json')) };
+  if (options.method === 'GET') return { ok: true, status: 200, json: async () => ({ on: SETUP.slack }) };
   if (!answers.length) { request = options.body; return new Promise(() => {}); }
   const answer = answers.shift();
   return { ok: !answer.status, status: answer.status || 200, json: async () => answer };
@@ -48,11 +49,18 @@ const actions = {
     const button = { dataset: { [camel(name)]: value } };
     listeners.click.forEach((f) => f({ target: { id: '', closest: (s) => (s === 'button' ? button : null) } }));
   },
+  async move(index, to) { listeners.change.forEach((f) => f({ target: { value: to, dataset: { move: String(index) } } })); },
   async type(id, value) { listeners.input.forEach((f) => f({ target: { id, value, dataset: {} } })); },
   async addEvent(name, date) {
     if (!html().includes('data-setup-event')) throw new Error('No form for the first events');
     const fields = { input: { value: name }, '[type="date"]': { value: date } };
     listeners.submit.forEach((f) => f({ preventDefault() {}, target: { dataset: { setupEvent: '' }, querySelector: (s) => fields[s] } }));
+  },
+  // Types into a form found by its data attribute, then submits it.
+  async submit(name, value, text) {
+    const attribute = value ? `data-${name}="${value}"` : `data-${name}`;
+    if (!html().includes(attribute)) throw new Error('No form ' + attribute);
+    listeners.submit.forEach((f) => f({ preventDefault() {}, target: { dataset: { [camel(name)]: value }, querySelector: () => ({ value: text }) } }));
   },
   async otherTab(saved) {
     storage['docket-board'] = saved;
@@ -61,11 +69,12 @@ const actions = {
 };
 
 await import(root + '/js/main.js');
+await tick();
 for (const [name, ...values] of SETUP.steps) {
+  if (request) break; // the page is waiting for an answer, so the test loads it again with one
   await actions[name](...values);
   await tick();
-  if (request) break;
 }
-const text = (id) => (elements[id]?.innerHTML || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-print('RESULT' + JSON.stringify({ request, storage, view: text('view'), sheet: text('sheet'), sidebar: text('srcline'),
+const text = (id) => (elements[id]?.innerHTML || '').replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
+print('RESULT' + JSON.stringify({ request, storage, html: elements.view.innerHTML, view: text('view'), sheet: text('sheet'), sidebar: text('slack') + ' ' + text('srcline'), panel: elements.sheet?.innerHTML || '',
   toast: text('toast'), date: elements.today.textContent, panelOpen: elements.sheet?.classList.contains('on') || false }));

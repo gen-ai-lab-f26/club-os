@@ -9,9 +9,10 @@ export const SORTER_LABEL = 'Sorted by AI through OpenRouter';
 const keyOf = (label) => Object.keys(STATUS).find((key) => STATUS[key].label === label);
 
 // Only what the sorter needs. Quotes and history stay in the browser.
-function toRequest(text, events) {
+function toRequest(text, events, now = null) {
   return {
     text,
+    now,
     events: events.map((event) => ({
       id: event.id,
       name: event.name,
@@ -23,7 +24,7 @@ function toRequest(text, events) {
 }
 
 // The server's answer in the shape the review step uses. New events become updates to 'new'.
-function fromResponse({ messages, updates, new_events: newEvents, notice }) {
+function fromResponse({ messages, updates, new_events: newEvents, dates = [], notice }) {
   const find = (quote) => messages.find((m) => m.id === quote.message_id);
   const read = (u, newEvent) => ({
     event: u.event_id,
@@ -35,11 +36,18 @@ function fromResponse({ messages, updates, new_events: newEvents, notice }) {
     detail: u.detail,
     change: u.change,
     decision: u.decision,
+    deadline: u.deadline,
+    choices: u.choices,
+    check: u.check,
     quotes: u.quotes.map(find),
   });
   return {
     messages,
     notice,
+    dates: [
+      ...dates.map((d) => ({ event: d.event_id, date: d.date, check: d.check, quote: find(d.date_quote) })),
+      ...newEvents.filter((e) => e.date).map((e) => ({ event: 'new', name: e.name, date: e.date, quote: find(e.date_quote) })),
+    ],
     updates: [
       ...updates.map((u) => read(u, null)),
       // An event with no tasks comes from the keyword rules. Its messages are filed as they are.
@@ -49,23 +57,51 @@ function fromResponse({ messages, updates, new_events: newEvents, notice }) {
   };
 }
 
+const headers = () => ({ 'Content-Type': 'application/json', 'X-Access-Code': encodeURIComponent(readCode()) });
+
+// True if the server has a Slack token.
+export async function slackReady() {
+  try {
+    const response = await fetch('/api/slack', { method: 'GET', headers: headers() });
+    return response.ok && (await response.json()).on;
+  } catch {
+    return false;
+  }
+}
+
+// The last 24 hours of Slack: { text, links, channels, missing }. The text looks like a pasted chat.
+// Only reads, never posts.
+export async function pullSlack() {
+  let response;
+  let body;
+  try {
+    response = await fetch('/api/slack', { method: 'POST', headers: headers(), body: '{}', signal: AbortSignal.timeout(40000) });
+    body = await response.json();
+  } catch {
+    throw new Error('Docket\'s server couldn\'t be reached. Nothing was changed.');
+  }
+  if (!response.ok) throw Object.assign(new Error(body.detail), { needsCode: response.status === 401 });
+  return body;
+}
+
 /**
  * Sort a pasted chat into events.
  *
  * text:   the whole pasted chat
  * events: the events in state.js
+ * now:    today, so "Thursday" can become a date
  *
- * Resolves to { messages, updates, notice }. Messages that no update quotes are small talk and
+ * Resolves to { messages, updates, dates, notice }. Messages that no update quotes are small talk and
  * show under Skipped. `notice` says when keyword rules were used or a suggestion was left out.
  * Rejects with an Error the president can read when the chat itself is the problem.
  */
-export async function sortChat(text, events) {
+export async function sortChat(text, events, now) {
   let response;
   try {
     response = await fetch('/api/sort', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Access-Code': encodeURIComponent(readCode()) },
-      body: JSON.stringify(toRequest(text, events)),
+      headers: headers(),
+      body: JSON.stringify(toRequest(text, events, now)),
       signal: AbortSignal.timeout(70000), // the server makes up to two 30-second requests
     });
     if (response.ok) return fromResponse(await response.json());

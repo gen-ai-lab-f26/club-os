@@ -1,7 +1,7 @@
 // What Docket knows right now, and every way it can change. Nothing here touches the page.
 // main.js saves the board in the browser after each change. The rest of `state` is only what's on screen.
 import { data } from './data.js';
-import { clip, realToday } from './format.js';
+import { clip, deadlineLabel, realToday, timeStamp, STATUS_ORDER } from './format.js';
 
 const copy = (value) => JSON.parse(JSON.stringify(value));
 
@@ -15,8 +15,13 @@ export const emptyBoard = () => ({
   source: '',          // the name of the last chat
   pastes: 0,
   pastedOn: null,      // the date of the last paste
+  slackAt: null,       // when Slack was last read
+  waiting: null,       // sorted Slack messages the president hasn't applied yet
   today: null,         // only the sample pretends it's another day
   nextId: 1,
+  questions: [],       // for the president, picked after a sort. See questions.js
+  questionsOn: null,   // the day they were picked
+  asked: {},           // question -> the day it was answered or skipped
   setup: null,         // adding the first events: null, then 'adding', then 'done'
 });
 
@@ -41,10 +46,18 @@ export const state = {
 
   // the paste panel
   text: '',
-  sorting: false,
+  note: '',            // the quick note
+  noting: false,       // the panel shows the quick note, not the paste form
+  sorting: '',         // what's happening, while it's happening
+  slack: false,        // the server can read from Slack
+  slackBusy: '',       // what the Slack refresh is doing right now
+  slackError: '',
+  visitFrom: 0,        // when the last visit ended
+  removing: null,      // the event whose Remove was clicked
   error: '',
   needsCode: false,    // the server asked for an access code
-  review: null,        // { messages, updates, notice, rows, names }
+  review: null,        // { messages, notice, changes, names, from }
+  undo: null,          // the board before and after an answer
 };
 
 const newId = (prefix) => prefix + state.nextId++;
@@ -53,8 +66,26 @@ export const currentBoard = () => Object.fromEntries(Object.keys(emptyBoard()).m
 
 // Switch to a saved, empty or sample board.
 export function useBoard(board) {
-  Object.assign(state, emptyBoard(), copy(board), { flash: null, menu: null, lastDecided: null, review: null });
+  Object.assign(state, emptyBoard(), copy(board), { flash: null, menu: null, removing: null, lastDecided: null, undo: null, review: null });
   state.open = openDecisions()[0]?.id ?? null;
+  // Boards from before this was saved start counting now.
+  for (const task of state.events.flatMap((e) => e.tasks)) task.changedOn ||= boardToday();
+}
+
+export const boardToday = () => state.today || realToday();
+
+// Remember the board so one answer can be undone.
+export function snapshot() {
+  state.undo = { before: copy(currentBoard()) };
+}
+
+// Returns false if something else has changed since.
+export function undoAnswer() {
+  const { before, after } = state.undo;
+  state.undo = null;
+  if (JSON.stringify(currentBoard()) !== after) return false;
+  Object.assign(state, before);
+  return true;
 }
 
 // ---------- looking things up ----------
@@ -80,10 +111,39 @@ export function fullDetail({ detail, added }) {
   return `${detail}${/[.!?。！？]$/.test(detail) ? '' : '.'} ${added}`;
 }
 
+// Tasks in the order a card shows them, with their real position for the buttons.
+export const inOrder = (tasks) => tasks.map((task, i) => ({ task, i }))
+  .sort((a, b) => STATUS_ORDER.indexOf(a.task.status) - STATUS_ORDER.indexOf(b.task.status) || a.i - b.i);
+
+// "Wed 12pm" for a task or a decision. The sample club lives on its own day, so compare with that.
+export function dueText({ deadline, asOf, due }) {
+  if (!deadline) return due && due !== 'New' ? due : '';
+  return deadlineLabel(deadline, state.today && asOf === state.today ? state.today : realToday());
+}
+
+export function taskDue(task) {
+  if (isOpen(task)) return dueText(findDecision(task.decision));
+  return task.status === 'confirmed' || task.status === 'done' ? '' : dueText({ deadline: task.deadline, asOf: task.asOf });
+}
+
+// A chat changed it since the president's last visit.
+export const isUpdated = (task) => Boolean(task.fromChat) && task.changedAt > state.visitFrom;
+
 // Where a quote came from: the message plus its chat.
 export function readProof(proof) {
   const chat = state.chats[proof.chat];
   return { chat, message: chat.messages[proof.index] };
+}
+
+// ---------- what the president says ----------
+
+export const TOLD = 'You said it\'s confirmed.';
+
+// An answer is a source, like a message in a chat. Returns the quote that points to it.
+export function addSource(text) {
+  const chat = newId('you');
+  state.chats[chat] = { title: 'You', mine: true, pastedOn: realToday(), messages: [{ id: 1, who: 'You', time: timeStamp(), text }] };
+  return { chat, index: 0 };
 }
 
 // ---------- events and tasks ----------
@@ -100,19 +160,28 @@ export function addEvent(name, date = null) {
 export function removeEvent(id) {
   const event = findEvent(id);
   state.events = state.events.filter((e) => e !== event);
+  state.removing = null;
+  if (state.waiting) {
+    state.waiting.updates = state.waiting.updates.filter((u) => u.event !== id);
+    state.waiting.dates = state.waiting.dates.filter((d) => d.event !== id);
+    state.review = null;
+  }
   if (!openDecisions().some((d) => d.id === state.open)) state.open = openDecisions()[0]?.id ?? null;
   return event;
 }
 
 export function addTask(event, name) {
-  const task = { id: newId('task'), task: name, status: 'not_started', detail: '' };
+  const task = { id: newId('task'), task: name, status: 'not_started', detail: '', changedOn: boardToday() };
   event.tasks.push(task);
   return task;
 }
 
 // Every status change is kept, with the quotes behind it or a note that the president did it.
-function setStatus(task, status, proof) {
+export function setStatus(task, status, proof) {
   task.status = status;
+  task.changedOn = boardToday();
+  delete task.conflict;
+  delete task.choices;
   (task.history ||= []).push({ status, proof });
 }
 
@@ -132,6 +201,7 @@ function close(id, chosen, { status, detail, proof = null }) {
   task.detail = detail;
   task.added = '';
   state.lastDecided = id;
+  state.undo = null;
   state.open = openDecisions()[0]?.id ?? null;
 }
 
@@ -165,26 +235,41 @@ export function reopen(id) {
 
 // ---------- reviewing a sorted chat ----------
 
-// One row per message and destination. Nothing changes until applyReview().
-export function startReview({ messages, updates, notice }) {
-  const rows = [];
-  for (const message of messages) {
-    const mine = updates.filter((u) => u.quotes.some((q) => q.id === message.id));
-    if (!mine.length) rows.push({ message, updates: [], to: 'skip', newName: null });
-    for (const update of mine) {
-      const same = rows.find((r) => r.message === message && r.to === update.event && r.newName === update.new_event);
-      if (same) same.updates.push(update);
-      else rows.push({ message, updates: [update], to: update.event, newName: update.new_event });
-    }
+// One entry in `changes` per task change, per event date and per message that changed nothing.
+// `to` is where it goes: an event's ID, 'new' or 'skip'. Nothing on the board moves until applyReview().
+// `from` says where the messages came from: { source, mine, slack, now, question }.
+export function startReview({ messages, updates, notice, dates = [] }, from = { source: state.source }) {
+  const old = (message) => Boolean(from.slack) && readBefore(message);
+  const changes = updates.map((update) => {
+    const known = update.quotes.every(old) || (update.task && alreadyKnown(taskFor(findEvent(update.event), update), update.quotes));
+    return { update, messages: update.quotes, to: known ? 'skip' : update.event, newName: update.new_event, check: update.check };
+  });
+  for (const { event, name, date, quote, check } of dates) {
+    if (!old(quote)) changes.push({ date, messages: [quote], to: event, newName: name || null, check });
   }
-  state.review = { messages, updates, notice, rows, names: {} };
+  for (const message of messages) {
+    if (!changes.some((c) => c.messages.some((m) => m.id === message.id))) changes.push({ messages: [message], to: 'skip', newName: null });
+  }
+  changes.forEach((change) => { change.was = change.to; });
+  // A second Slack pull repeats most of the first one. Don't show those again.
+  const shown = changes.filter((c) => c.to !== 'skip' || !c.messages.every(old));
+  const lastId = (change) => Math.max(...change.messages.map((m) => m.id));
+  shown.sort((a, b) => lastId(a) - lastId(b)); // so the latest message has the last word
+  state.review = { messages, notice, changes: shown, names: {}, from };
 }
 
-export function moveRow(index, to) {
-  const { rows } = state.review;
-  const suggested = rows.find((r) => r.to === 'new');
-  rows[index].newName = to === 'new' ? (suggested ? suggested.newName : 'New thread') : null;
-  rows[index].to = to;
+export function moveChange(index, to) {
+  const { changes } = state.review;
+  const suggested = changes.find((c) => c.to === 'new');
+  changes[index].newName = to === 'new' ? (changes[index].newName || suggested?.newName || 'New event') : changes[index].newName;
+  changes[index].to = to;
+}
+
+// Slack messages that aren't on the board yet. Lines look like "[#events Thu 14:02] Lin: text".
+export function countNewLines(text) {
+  const read = new Set(Object.values(state.chats).filter((chat) => chat.slack)
+    .flatMap((chat) => chat.messages.map((m) => `[${m.time}] ${m.who}: ${m.text}`)));
+  return text.split('\n').filter((line) => line.trim() && !read.has(line.trim())).length;
 }
 
 const sameQuote = (a, b) => a.who === b.who && a.time === b.time && a.text === b.text;
@@ -196,26 +281,72 @@ function hasQuote(task, message) {
   return proofs.some((p) => sameQuote(readProof(p).message, message));
 }
 
-function applyUpdate(event, update, messages, chat) {
-  let task = event.tasks.find((t) => t.id === update.taskId)
-    || event.tasks.find((t) => t.task.toLowerCase() === update.task.toLowerCase());
-  if (task && messages.every((m) => hasQuote(task, m))) return null;
+// Did the president have the last word on this task?
+function presidentSpoke(task) {
+  if (isOpen(task)) {
+    const { settled } = findDecision(task.decision);
+    return Boolean(settled && readProof(settled.proof[0]).chat.mine);
+  }
+  const last = (task.history || []).slice(-1)[0];
+  return Boolean(task.decision || (last && (!last.proof || readProof(last.proof[0]).chat.mine)));
+}
+
+// Was this message in an earlier chat? Two Slack pulls on one day share most of their messages.
+const readBefore = (message, chat) => Object.entries(state.chats)
+  .some(([id, other]) => id !== chat && other.messages.some((m) => sameQuote(m, message)));
+
+function alreadyKnown(task, messages, chat) {
+  if (!task) return false;
+  // Old messages can't overrule the president. New ones can.
+  return messages.every((m) => hasQuote(task, m)) || (presidentSpoke(task) && messages.every((m) => readBefore(m, chat)));
+}
+
+const PLACE = /\b(room|venue|location|place)\b|场地|地点|教室/i;
+
+// The task an update is about, or undefined if it's a new one.
+export function taskFor(event, update) {
+  if (!event) return undefined;
+  return event.tasks.find((t) => t.id === update.taskId)
+    || event.tasks.find((t) => t.task.toLowerCase() === update.task.toLowerCase())
+    // Moved here by the president: one event's "Room" is another's "Venue".
+    || (update.event !== event.id && PLACE.test(update.task) ? event.tasks.find((t) => PLACE.test(t.task)) : undefined);
+}
+
+// What an update does to a task's status. Only the president closes a decision.
+export function nextStatus(task, update) {
+  if ((task && isOpen(task)) || update.decision) return 'needs_you';
+  // Needs you without a decision has nothing to decide.
+  return update.status === 'needs_you' ? 'asked' : update.status;
+}
+
+export const settles = (update) => update.status === 'confirmed' || update.status === 'done';
+
+// `moved` means the president put it here, so it counts even if it looks like old news.
+function applyUpdate(event, update, messages, chat, moved) {
+  let task = taskFor(event, update);
+  if (!moved && alreadyKnown(task, messages, chat)) return null;
+  const { mine, now, source } = state.review.from;
   const proof = messages.map((m) => ({ chat, index: m.id - 1 }));
   task ||= addTask(event, update.task);
-  task.fromChat = true;
+  task.fromChat = !mine;
+  task.changedAt = Date.now();
+  if (update.deadline) Object.assign(task, { deadline: update.deadline, asOf: now });
 
   if (isOpen(task)) {
-    // Only the president closes a decision. The chat just adds to it, so keep the original detail.
+    // The chat just adds to it, so keep the original detail.
     const decision = findDecision(task.decision);
     decision.proof.push(...proof);
     task.added = update.detail || task.added;
+    task.changedOn = boardToday();
+    if (update.deadline) Object.assign(decision, { deadline: update.deadline, asOf: now });
     // If the chat says it's settled, offer that. If a later chat reopens it, take the offer back.
-    const settles = update.status === 'confirmed' || update.status === 'done';
-    decision.settled = settles ? { status: update.status, detail: update.detail || clip(messages[0].text), proof } : null;
-    if (settles) return { settled: decision.id };
-  } else if (update.decision) {
+    decision.settled = settles(update) ? { status: update.status, detail: update.detail || clip(messages[0].text), proof } : null;
+    return decision.settled ? { settled: decision.id } : {};
+  }
+  if (update.decision) {
     const decision = {
-      due: 'New', to: messages[0].who || 'them', stakes: `Raised in ${state.source}.`,
+      due: '', to: messages[0].who || 'them', stakes: `Raised in ${source}.`,
+      deadline: update.deadline || null, asOf: now,
       ...copy(update.decision), id: newId('decision'), proof,
     };
     state.decisions.unshift(decision);
@@ -223,11 +354,10 @@ function applyUpdate(event, update, messages, chat) {
     task.detail = update.detail || decision.title;
     setStatus(task, 'needs_you', proof);
     return { decision: decision.id };
-  } else {
-    // Needs you without a decision has nothing to decide, for example after moving a message.
-    setStatus(task, update.status === 'needs_you' ? 'asked' : update.status, proof);
-    task.detail = update.detail || clip(messages[0].text);
   }
+  setStatus(task, nextStatus(task, update), proof);
+  task.detail = update.detail || clip(messages[0].text);
+  if (update.conflict) Object.assign(task, { conflict: true, choices: update.choices || [] });
   return {};
 }
 
@@ -237,19 +367,28 @@ function fileMessage(event, message, chat) {
   const task = addTask(event, 'From ' + (message.who || 'chat'));
   task.detail = clip(message.text);
   task.fromChat = true;
+  task.changedAt = Date.now();
   setStatus(task, 'not_started', [{ chat, index: message.id - 1 }]);
   return true;
 }
 
 export function applyReview() {
-  const { messages, updates, rows, names } = state.review;
+  const { messages, changes, names, from } = state.review;
   const chat = newId('paste');
-  state.chats[chat] = { title: state.source, pastedOn: realToday(), messages };
+  state.chats[chat] = { title: from.source, mine: Boolean(from.mine), slack: Boolean(from.slack), pastedOn: realToday(), messages };
+  const firstEvents = !state.events.length;
+  const added = [];
 
-  const eventFor = (row) => {
-    if (row.to !== 'new') return findEvent(row.to);
-    const name = (names[row.newName] ?? row.newName).trim() || 'New thread';
-    return state.events.find((e) => e.name.toLowerCase() === name.toLowerCase()) || addEvent(name);
+  const nameOf = (change) => (names[change.newName] ?? change.newName ?? '').trim() || 'New event';
+  const eventNamed = (name) => state.events.find((e) => e.name.toLowerCase() === name.toLowerCase());
+  const eventFor = (change) => {
+    if (change.to !== 'new') return findEvent(change.to);
+    const found = eventNamed(nameOf(change));
+    if (found) return found;
+    const event = addEvent(nameOf(change));
+    added.push(event);
+    if (!firstEvents) event.suggestedAt = Date.now(); // on an empty board every event is new, so it says nothing
+    return event;
   };
 
   const touched = new Set();
@@ -258,33 +397,44 @@ export function applyReview() {
   const touch = (event) => {
     touched.add(event.id);
     delete event.staleSince;
-    event.updatedFrom = state.source;
+    event.updatedFrom = from.source;
     event.updatedOn = realToday();
   };
 
-  for (const update of updates.filter((u) => u.task)) {
-    // Usually one event. More only if the president split the quotes up.
-    const byEvent = new Map();
-    for (const row of rows.filter((r) => r.to !== 'skip' && r.updates.includes(update))) {
-      const event = eventFor(row);
-      byEvent.set(event, [...(byEvent.get(event) || []), row.message]);
-    }
-    for (const [event, quoted] of byEvent) {
-      const changed = applyUpdate(event, update, quoted, chat);
+  const kept = changes.filter((c) => c.to !== 'skip');
+  for (const change of kept.filter((c) => !c.date)) {
+    const event = eventFor(change);
+    if (change.update?.task) {
+      const changed = applyUpdate(event, change.update, change.messages, chat, change.to !== change.was);
       if (changed) touch(event);
       if (changed?.decision) newDecision = changed.decision;
       if (changed?.settled) settled = changed.settled;
+    } else {
+      for (const message of change.messages) if (fileMessage(event, message, chat)) touch(event);
     }
   }
-  for (const row of rows.filter((r) => r.to !== 'skip' && !r.updates.some((u) => u.task))) {
-    const event = eventFor(row);
-    if (fileMessage(event, row.message, chat)) touch(event);
+  for (const change of kept.filter((c) => c.date)) {
+    // A date alone doesn't start an event. It fills a gap, unless the president moved it here.
+    const event = change.to === 'new' ? eventNamed(nameOf(change)) : findEvent(change.to);
+    if (!event || (event.date && change.to === change.was)) continue;
+    event.date = change.date;
+    event.dateProof = { chat, index: change.messages[0].id - 1 };
+    touch(event);
   }
 
-  state.pastes += 1;
-  state.pastedOn = realToday();
+  // In a new event everything is new, so marking each task "Updated" would say nothing.
+  for (const task of added.flatMap((event) => event.tasks)) delete task.changedAt;
+
+  state.pastes += from.mine ? 0 : 1;
+  if (from.mine) {
+    state.note = '';
+  } else if (from.slack) {
+    state.waiting = null;
+  } else {
+    state.pastedOn = realToday();
+    state.text = '';
+  }
   state.review = null;
-  state.text = '';
   const show = newDecision || settled;
   if (show) state.open = show;
   state.flash = show;

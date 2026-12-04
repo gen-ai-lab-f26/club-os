@@ -63,7 +63,7 @@ export function keywordSort(text, events) {
     const fill = (template) => template.replace(/\{(\d)\}/g, (_, n) => match[n]);
     const update = {
       event: isNew ? 'new' : event.id,
-      new_event: isNew ? (rule ? rule.new_event : 'New thread') : null,
+      new_event: isNew ? (rule ? rule.new_event : 'New event') : null,
       task: rule ? rule.task : null, // null: file the message as its own task
       status: rule ? rule.status : 'not_started',
       conflict: false,
