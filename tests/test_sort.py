@@ -107,6 +107,11 @@ def venue(**changes):
                  "quotes": [{"n": 7, "text": LIN}]}, **changes)
 
 
+def new_task(**changes):
+    return dict({"task_name": "Venue deposit", "status": "Not started", "detail": "Due Dec 15",
+                 "quotes": [{"n": 8, "text": "winter formal"}]}, **changes)
+
+
 def answer(*updates, new_events=()):
     return {"updates": list(updates), "new_events": list(new_events)}
 
@@ -178,8 +183,15 @@ class ModelChecks(Offline):
         self.check_sample_venue(self.sort_with(answer(venue(quotes=[{"n": 2, "text": LIN}]))))
 
     def test_unknown_ids_are_dropped(self):
-        result = self.sort_with(answer(venue(task_id="mixer-dj"), venue(event_id="gala")))
+        self.assertEqual(self.sort_with(answer(venue(task_id="mixer-dj")))["updates"], [])
+
+    def test_made_up_event_is_retried_once(self):
+        gala = answer(venue(event_id="gala"))
+        fixed = answer(new_events=[{"name": "Gala", "tasks": [new_task()]}])
+        self.assertEqual(self.sort_with(gala, fixed)["new_events"][0]["name"], "Gala")
+        result = self.sort_with(gala, gala)
         self.assertEqual(result["updates"], [])
+        self.assertIn("1 AI suggestion", result["notice"])
 
     def test_repeated_updates_become_one(self):
         result = self.sort_with(answer(venue(), venue(), venue(task_id="new", task_name="venue")))
@@ -207,11 +219,28 @@ class ModelChecks(Offline):
         self.assertEqual((update["new_status"], update["decision"], len(update["quotes"])), ("Asked", None, 2))
 
     def test_every_message_is_used_or_skipped(self):
-        formal = {"name": "Winter formal", "task_name": "Venue deposit", "detail": "Due Dec 15",
-                  "quotes": [{"n": 8, "text": "winter formal"}]}
+        formal = {"name": "Winter formal", "tasks": [new_task()]}
         result = self.sort_with(answer(venue(), new_events=[formal]))
         self.assertEqual(result["new_events"][0]["messages"][0]["sender"], "Rui")
         self.assertEqual(skipped(result), set(range(1, 11)) - {7, 8})
+
+    def test_new_event_keeps_each_task_and_its_status(self):
+        bad_quote = new_task(task_name="DJ", quotes=[{"n": 8, "text": "the DJ is booked"}])
+        mixer = {"name": "Friday mixer", "tasks": [
+            new_task(task_name="Venue", status="Confirmed", quotes=[{"n": 7, "text": LIN}]), bad_quote]}
+        again = {"name": "friday mixer", "tasks": [new_task(task_name="Split", status="Needs you", decision=DECISION)]}
+        result = self.sort_with(answer(new_events=[mixer, again]))
+        self.assertEqual([(t["task_name"], t["new_status"]) for e in result["new_events"] for t in e["tasks"]],
+                         [("Venue", "Confirmed"), ("Split", "Needs you")])
+        self.assertEqual(len(result["new_events"]), 1)
+        self.assertIn("1 AI suggestion", result["notice"])
+        self.assertEqual(skipped(result), set(range(1, 11)) - {7, 8})
+
+    def test_new_event_task_that_needs_you_must_have_a_decision(self):
+        bare = {"name": "Winter formal", "tasks": [new_task(status="Needs you")]}
+        fixed = {"name": "Winter formal", "tasks": [new_task(status="Needs you", decision=DECISION)]}
+        result = self.sort_with(answer(new_events=[bare]), answer(new_events=[fixed]))
+        self.assertEqual(len(result["new_events"][0]["tasks"][0]["decision"]["options"]), 2)
 
 
 class OpenRouterRequest(Offline):
@@ -226,7 +255,7 @@ class OpenRouterRequest(Offline):
             sent.update(json)
             return app.httpx.Response(200, json={"choices": []})
         self.call(post)
-        self.assertEqual((sent["model"], sent["provider"]), ("some/model", {"data_collection": "deny"}))
+        self.assertEqual((sent["model"], sent["provider"]), ("some/model", {"data_collection": "deny", "zdr": True}))
 
     def test_slow_call_is_stopped(self):
         async def post(client, url, json, headers):

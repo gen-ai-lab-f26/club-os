@@ -49,6 +49,11 @@ const actions = {
     listeners.click.forEach((f) => f({ target: { id: '', closest: (s) => (s === 'button' ? button : null) } }));
   },
   async type(id, value) { listeners.input.forEach((f) => f({ target: { id, value, dataset: {} } })); },
+  async addEvent(name, date) {
+    if (!html().includes('data-setup-event')) throw new Error('No form for the first events');
+    const fields = { input: { value: name }, '[type="date"]': { value: date } };
+    listeners.submit.forEach((f) => f({ preventDefault() {}, target: { dataset: { setupEvent: '' }, querySelector: (s) => fields[s] } }));
+  },
   async otherTab(saved) {
     storage['docket-board'] = saved;
     listeners.storage.forEach((f) => f({ key: 'docket-board' }));

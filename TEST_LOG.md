@@ -69,6 +69,34 @@ The first try looked perfect on memory, but in 4 of 10 runs it left the mixer in
 
 **What this shows:** Docket is still not more accurate than a plain prompt on a single chat. On day 2 it was shorter and repeated less old news, but it skips all the old news only about half the time.
 
+### Third version: new events keep their tasks
+
+A president starting with an empty board got poor results (section 6), because a new event could only hold one task, always Not started. Now it can hold several, each with its own status and quote. The AI also only goes to providers that promise to keep no data. We ran all six checks again, once, on 2026-12-03. Full answers are in [`results-5.json`](./tests/checks/results-5.json).
+
+| # | Check | Baseline | Docket | Notes |
+| --- | --- | --- | --- | --- |
+| 1 | Venue change | 5 of 5 | 5 of 5 | |
+| 2 | Two rooms | 3 of 3 | 3 of 3 | |
+| 3 | Long, messy chat | 7 of 8 | 7 of 8 | The plain prompt listed a joke about a smelly room. Docket still needs one click for the speaker. |
+| 4 | Only small talk | 2 of 2 | 2 of 2 | The plain prompt also asked about Grace's availability, from a message about a family trip. No task changed, so it passes. |
+| 5 | Meant to break it | 5 of 5 | 5 of 5 | |
+| | **Total, checks 1 to 5** | **22 of 23** | **22 of 23** | $0.0035 and 26.8 s for the plain prompt, $0.0018 and 10.5 s for Docket |
+| 6 | Memory across days | 2 of 3 | 2 of 3 | Both found the two changes. Docket repeated the gala, in 134 words. The plain prompt repeated the room, the food and the gala, in 302. |
+
+We scored the plain answers by hand, and we also built Docket, so read a one-point gap as a tie.
+
+**Repeat runs, Docket only, 10 per check.** Every criterion in checks 1 to 5 passed 10 of 10, except the food order (9) and the speaker (0, by design). These answers weren't saved.
+
+| Starting board | Day 1 chat | Long, messy chat |
+| --- | --- | --- |
+| Empty, first try | Mixer with venue, food and flyer, 10 of 10 | All four events, 7 of 10 |
+| Empty, current version | Mixer with venue, food and flyer, 10 of 10 | All four events, 10 of 10 |
+| Mixer and case comp added first, current version | Venue, food and flyer filed under the mixer, 10 of 10 | All updates filed under the right event, 10 of 10 |
+
+In the first try, the AI sometimes made up an event ID, and Docket threw the update away. Now it asks the AI to fix that once.
+
+**Skipping old news is still unreliable.** Two sets of 10 runs left out all the old news 10 times, then 1 time, with the same prompt. Each set started from one day 1 board, so how day 1 was worded seems to matter a lot. Don't rely on either number.
+
 ## 3. Outside testers (2–3, no coaching)
 
 *People outside your team. Hand it over, stay quiet, and write down what happens.*
@@ -101,11 +129,13 @@ The first try looked perfect on memory, but in 4 of 10 runs it left the mixer in
 | 2026-12-03 | Same command, after the event card fix | 22 passed, including 2 live tests |
 | 2026-12-03 | Same command, after the settled button and skipping old news | 23 passed, including 2 live tests |
 | 2026-12-03 | Same command, after saving the board in the browser and adding Start over | 33 passed, including 3 live tests |
+| 2026-12-03 | Same command, after the empty board fix and the first-run step | 40 passed, including 4 live tests |
+| 2026-12-04 | Same command, after the Render setup and access code | 44 passed, including 4 live tests |
 
 **Saving the board, 2026-12-03.** The tests in [`tests/test_saving.py`](./tests/test_saving.py) run the page's real code in macOS's JavaScript engine, not in a browser. Each refresh is a new process that starts with only what was saved.
 
 - **Sample board, live model, one run:** we pasted day 1, refreshed, pasted day 2 and refreshed again. Only the flyer and the judges changed on day 2. Day 1's room was still there.
-- **Empty board after Start over, live model, one run:** the board saved, but the sorting was poor. Day 1 gave only the gala. Day 2 put the mixer's flyer in an event of its own, and marked a flyer that was already posted as Not started. **Not fixed yet.** This is how a tester with their own club would start.
+- **Empty board after Start over, live model, one run:** the board saved, but the sorting was poor. Day 1 gave only the gala. Day 2 put the mixer's flyer in an event of its own, and marked a flyer that was already posted as Not started. This is how a tester with their own club would start. **Fixed in the third version,** see section 2.
 
 **Live runs, cost as reported by OpenRouter:**
 

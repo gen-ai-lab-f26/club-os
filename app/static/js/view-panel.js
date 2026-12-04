@@ -21,6 +21,7 @@ export function pasteHtml() {
     ${empty ? '<button class="link" data-sample>Use a sample group chat</button>' : ''}</div>
     ${state.needsCode ? '<div class="field"><label class="lbl" for="code">Access code</label><input id="code" type="password" autocomplete="off"></div>' : ''}
     ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ''}
+    <p class="muted small">Your chat is sent to an AI provider that doesn't keep data. Only paste chats your group is okay sharing.</p>
     <div class="actions"><button class="primary" data-sort${empty ? ' disabled' : ''}>Sort messages</button><button class="ghost" data-close>Cancel</button>
     <span class="muted how">${esc(SORTER_LABEL)}</span></div></div>`;
 }
@@ -65,6 +66,7 @@ function reviewHtml() {
 
   const newNames = [...new Set(rows.filter((r) => r.to === 'new').map((r) => r.newName))];
   const suggestions = newNames.map((name, i) => `<div class="sugg"><b>Looks like something new</b><p class="muted small">None of your threads cover this. Start one?</p>
+    <p class="eff">${esc(previewText(rows.filter((r) => r.to === 'new' && r.newName === name)))}</p>
     ${list((r) => r.to === 'new' && r.newName === name)}
     <div class="field"><label class="lbl" for="name-${i}">Thread name</label><input id="name-${i}" data-new-name="${esc(name)}" value="${esc(names[name] ?? name)}"></div></div>`).join('');
 

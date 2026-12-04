@@ -86,7 +86,7 @@ Open http://127.0.0.1:8000. Press Ctrl+C to stop. Only your own computer can rea
 Good to know:
 
 - **No key, an error or a timeout:** Docket uses simple keyword rules instead, and the review screen says so. They only understand chats like the sample.
-- **Privacy:** pasted chats go to OpenRouter, which is told to use only hosts that don't collect data. Use made-up or anonymized chats.
+- **Privacy:** pasted chats go to OpenRouter, which is told to use only providers that promise to keep no data and not train on it. Testers may paste real chats only if their group is okay with it. Never commit a real chat, because this repo is public.
 - **Cost:** every run adds a line to `logs/runs.jsonl` with the model, tokens and the cost OpenRouter reports. It never holds chat text and stays off GitHub.
 - **Saving:** the board and the pasted chats are saved in the browser you use, on that computer only. **Start over** in the sidebar deletes them. `127.0.0.1:8000` and `localhost:8000` count as two different boards, so always use the same one.
-- **Sample data:** `app/static/data.json`. New browsers start with it, and Start over can bring it back.
+- **Sample data:** `app/static/data.json`. A new browser starts with an empty board and asks for this week's events. **Try the sample club** on that screen loads the sample.

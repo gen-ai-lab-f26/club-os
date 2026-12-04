@@ -30,6 +30,7 @@ STATIC = ROOT / "app" / "static"
 RUN_LOG = ROOT / "logs" / "runs.jsonl"
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
 DEFAULT_MODEL = "deepseek/deepseek-v4-flash"
+PRIVATE = {"data_collection": "deny", "zdr": True}  # only use hosts that don't keep chats or train on them
 TIMEOUT = 30         # seconds, for each request to OpenRouter
 MAX_CHAT = 200_000   # characters; a longer chat gets an error, never a silent cut
 
@@ -95,23 +96,25 @@ class Decision(BaseModel):
     options: List[Option] = Field(min_length=2, max_length=3)
 
 
-class ModelUpdate(BaseModel):
-    event_id: str
-    task_id: str
-    task_name: Optional[str] = None
+class ModelNewTask(BaseModel):
+    task_name: str = Text
     status: Status
-    is_news: bool = True
     conflict: bool = False
     detail: str = ""
     quotes: List[Quote] = Field(min_length=1)
     decision: Optional[Decision] = None
 
 
+class ModelUpdate(ModelNewTask):
+    event_id: str
+    task_id: str
+    task_name: Optional[str] = None
+    is_news: bool = True
+
+
 class ModelNewEvent(BaseModel):
     name: str = Text
-    task_name: Optional[str] = None
-    detail: str = ""
-    quotes: List[Quote] = Field(min_length=1)
+    tasks: List[Any] = Field(min_length=1)  # each is checked as a ModelNewTask, so one bad task can't sink the rest
 
 
 RULES = """You sort a student club president's pasted group chat into the events they track.
@@ -131,8 +134,8 @@ Return ONLY a JSON object:
       "options": [2 or 3 of {"label": short, "consequence": short, "draft": short casual reply}]},
    "is_news": false if this only repeats what the events list already says about the task, else true
  }],
- "new_events": [{"name": 2-3 words, "task_name": short name for the first task,
-   "detail": at most 10 words, "quotes": [same shape as above]}]}
+ "new_events": [{"name": 2-3 words, "tasks": [{"task_name": short name, "status", "conflict",
+   "detail", "quotes" and "decision": same as in updates}]}]}
 
 Rules:
 - Leave out greetings, jokes, small talk and personal plans.
@@ -145,7 +148,8 @@ Rules:
 - If a later message clearly replaces an earlier fact, use the later one. That is not a conflict.
 - If messages disagree, such as two different rooms, and nothing settles it, set conflict true
   and status "Asked", quote both sides, and don't pick one.
-- new_events is only for real club work that no listed event covers.
+- new_events is only for real club work that no listed event covers. Make one entry per event,
+  with a task for each part of it, such as venue, food or flyer. Never make a part its own event.
 - Write drafts in the language the person used, in short sentences."""
 
 
@@ -219,6 +223,9 @@ def as_quote(message):
             "quote": message["text"]}
 
 
+NEW = Event(id="new", name="", tasks=[])  # stands in for an event the board doesn't have yet
+
+
 def make_update(event, task, name, status, detail, messages, conflict=False, decision=None, change=""):
     quotes = [as_quote(m) for m in messages]
     return {
@@ -230,9 +237,9 @@ def make_update(event, task, name, status, detail, messages, conflict=False, dec
     }
 
 
-def make_new_event(name, task_name, detail, messages):
-    return {"name": name, "task_name": task_name, "detail": detail,
-            "messages": [as_quote(m) for m in messages]}
+def make_new_event(name, tasks, messages):
+    """`tasks` are updates from make_update(NEW, ...)."""
+    return {"name": name, "tasks": tasks, "messages": [as_quote(m) for m in messages]}
 
 
 def merge_quotes(a, b):
@@ -262,8 +269,9 @@ def dedupe_events(new_events):
     for event in new_events:
         key = normalize(event["name"])
         if key in kept:
-            event = dict(kept[key], messages=merge_quotes(kept[key]["messages"], event["messages"]))
-        kept[key] = event
+            event = dict(kept[key], tasks=kept[key]["tasks"] + event["tasks"],
+                         messages=merge_quotes(kept[key]["messages"], event["messages"]))
+        kept[key] = dict(event, tasks=dedupe(event["tasks"]))
     return list(kept.values())
 
 
@@ -307,9 +315,8 @@ def keyword_sort(messages, events, notice):
             return re.sub(r"\{(\d)\}", lambda m: match.group(int(m.group(1))), text)
 
         if not event:
-            new_events.append(make_new_event(
-                rule["new_event"] if rule else "New thread", rule["task"] if rule else None,
-                rule["detail"] if rule else "", [message]))
+            tasks = [make_update(NEW, None, rule["task"], "Not started", rule["detail"], [message])] if rule else []
+            new_events.append(make_new_event(rule["new_event"] if rule else "New thread", tasks, [message]))
         elif not rule:
             # The time keeps two messages from one person as two tasks.
             name = "From {} {}".format(message["who"] or "message", message["time"] or message["id"])
@@ -347,7 +354,8 @@ def build_prompt(messages, events):
     listed = [e.model_dump(exclude={"keywords"}) for e in events]
     return [{"role": "system", "content": RULES},
             {"role": "user", "content": "Events:\n{}\n\nChat:\n{}".format(
-                json.dumps(listed, ensure_ascii=False), chat)}]
+                json.dumps(listed, ensure_ascii=False) if listed
+                else "None yet. Leave updates empty and put everything in new_events.", chat)}]
 
 
 async def call_openrouter(prompt, key, model):
@@ -359,7 +367,7 @@ async def call_openrouter(prompt, key, model):
         "max_tokens": 8000,
         "response_format": {"type": "json_object"},
         "reasoning": {"enabled": False},
-        "provider": {"data_collection": "deny"},  # only use hosts that don't keep or train on chats
+        "provider": PRIVATE,
     }
 
     async def post():
@@ -402,20 +410,26 @@ def read_answer(content, events):
             first = error.errors()[0]
             problems.append("{}: {}".format(".".join(map(str, first["loc"])), first["msg"]))
 
+    def has_decision(task):
+        if task.status != "Needs you" or task.conflict or task.decision:
+            return True
+        problems.append('"Needs you" must have a decision with 2 or 3 options')
+
     for item in answer["updates"]:
         update = check(ModelUpdate, item)
         if not update:
             continue
-        # A task that already needs the president keeps its decision, so it can come without one.
-        if update.status == "Needs you" and not update.conflict and not update.decision \
-                and (update.event_id, update.task_id) not in waiting:
-            problems.append('"Needs you" must have a decision with 2 or 3 options')
+        if update.event_id not in {e.id for e in events}:
+            problems.append('"{}" isn\'t an event ID in the list, so use new_events for it'.format(update.event_id[:40]))
             continue
-        updates.append(update)
+        # A task that already needs the president keeps its decision, so it can come without one.
+        if (update.event_id, update.task_id) in waiting or has_decision(update):
+            updates.append(update)
     for item in answer.get("new_events", []):
         event = check(ModelNewEvent, item)
         if event:
-            new_events.append(event)
+            tasks = [check(ModelNewTask, task) for task in event.tasks]
+            new_events.append((event.name, [t for t in tasks if t and has_decision(t)]))
     return updates, new_events, problems
 
 
@@ -449,27 +463,33 @@ def check_against_chat(raw_updates, raw_events, messages, events):
             return None  # one made-up quote is enough to distrust the whole update
         return [m for m in messages if m in found]
 
+    def update_from(event, task, name, raw):
+        found = sources(raw.quotes)
+        if not found:
+            return None
+        status, decision, conflict = raw.status, raw.decision, raw.conflict
+        if conflict:
+            status, decision = "Asked", None  # a fact to check, not a choice to make
+            conflict = len(found) > 1
+        return make_update(event, task, name, status, raw.detail, found, conflict,
+                           decision.model_dump() if decision and status == "Needs you" else None)
+
     updates, new_events, old_news = [], [], 0
     for event, task, name, raw in clean_updates(raw_updates, events):
         # Only trust "not news" when the status agrees, so a real change can't get lost.
         if task and not raw.is_news and not raw.conflict and raw.status == task.status:
             old_news += 1
             continue
-        found = sources(raw.quotes)
-        if not found:
-            continue
-        status, decision, conflict = raw.status, raw.decision, raw.conflict
-        if conflict:
-            status, decision = "Asked", None  # a fact to check, not a choice to make
-            conflict = len(found) > 1
-        updates.append(make_update(
-            event, task, name, status, raw.detail, found, conflict,
-            decision.model_dump() if decision and status == "Needs you" else None))
-    for raw in raw_events:
-        found = sources(raw.quotes)
-        if found:
-            new_events.append(make_new_event(raw.name, raw.task_name, raw.detail, found))
-    dropped = len(raw_updates) + len(raw_events) - len(updates) - len(new_events) - old_news
+        update = update_from(event, task, name, raw)
+        if update:
+            updates.append(update)
+    dropped = len(raw_updates) - len(updates) - old_news
+    for name, raw_tasks in raw_events:
+        tasks = [t for t in (update_from(NEW, None, raw.task_name, raw) for raw in raw_tasks) if t]
+        dropped += len(raw_tasks) - len(tasks)
+        if tasks:
+            used = {q["message_id"] for t in tasks for q in t["quotes"]}
+            new_events.append(make_new_event(name, tasks, [m for m in messages if m["id"] in used]))
     return updates, new_events, dropped
 
 

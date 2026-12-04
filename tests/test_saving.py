@@ -47,6 +47,7 @@ def real_server(request):
 class Saving(unittest.TestCase):
     def setUp(self):
         self.storage = {}
+        self.load(["click", "clear", "sample"])
 
     def load(self, *steps, sort=None, full=False):
         """Open the page, do the steps and keep what it saved. Calling it again is a refresh."""
@@ -93,7 +94,11 @@ class Saving(unittest.TestCase):
         self.assertIn("已经发 ins 了", page["view"])
 
     def test_nothing_is_saved_until_something_changes(self):
+        before = dict(self.storage)
         self.load(["click", "nav", "events"], ["click", "paste"], ["type", "chat", DAY_1])
+        self.assertEqual(self.storage, before)
+        self.storage = {}
+        self.load()
         self.assertEqual(self.storage, {})
 
     def test_decision_survives_and_can_be_reopened(self):
@@ -146,7 +151,7 @@ class Saving(unittest.TestCase):
     def test_unreadable_board_does_not_break_the_page(self):
         for broken in ("{oops", "null", '{"version": 99, "board": {}}'):
             self.storage = {KEY: broken}
-            self.assertIn("Good morning", self.load()["view"])
+            self.assertIn("What's on this week?", self.load()["view"])
 
     def test_two_tabs_do_not_overwrite_each_other(self):
         self.day_1()
@@ -155,6 +160,52 @@ class Saving(unittest.TestCase):
         page = self.load(["otherTab", other], ["click", "nav", "events"], ["click", "menu", "mixer:1"])
         self.assertIn("Kimmel 405 confirmed.", page["view"])
         self.assertEqual(self.storage[KEY], other)
+
+    def test_first_run_asks_for_events_before_the_first_paste(self):
+        self.storage = {}
+        page = self.load(["click", "paste"])
+        self.assertFalse(page["panelOpen"])
+        self.assertIn("events first, or skip", page["toast"])
+        self.load(["addEvent", "Friday mixer", "2026-12-04"])
+        page = self.load(["addEvent", "Case comp", ""])  # a refresh halfway through keeps the step open
+        self.assertIn("Friday mixer Fri, Dec 4", page["view"])
+        page = self.load(["click", "setup-done"])
+        self.assertTrue(page["panelOpen"])
+        self.assertIn("AI provider that doesn't keep data", page["sheet"])
+        self.assertIn("Events", self.load(["click", "nav", "events"])["view"])  # and it doesn't come back
+        self.assertEqual([(e["name"], e["date"]) for e in self.board()["events"]],
+                         [("Friday mixer", "2026-12-04"), ("Case comp", None)])
+
+    def test_first_run_can_be_skipped(self):
+        self.storage = {}
+        self.assertTrue(self.load(["click", "setup-done"])["panelOpen"])
+        self.assertTrue(self.load(["click", "paste"])["panelOpen"])
+
+    def test_new_event_arrives_with_its_tasks_and_statuses(self):
+        self.storage = {}
+
+        def sort(request):
+            messages = app.parse_chat(json.loads(request)["text"])
+            tasks = [app.make_update(app.NEW, None, name, status, "", [messages[n - 1]])
+                     for name, status, n in (("Venue", "Confirmed", 2), ("Flyer", "Asked", 5))]
+            return app.make_response(messages, [], [app.make_new_event("Friday mixer", tasks, [messages[1], messages[4]])], "ai")
+        page = self.load(["click", "setup-done"], *paste(DAY_1)[1:], sort=sort)
+        self.assertIn("Venue is now confirmed. Flyer is now asked.", page["sheet"])
+        self.load(*paste(DAY_1), ["click", "apply"], sort=sort)
+        (event,) = self.board()["events"]
+        self.assertEqual([(t["task"], t["status"]) for t in event["tasks"]], [("Venue", "confirmed"), ("Flyer", "asked")])
+
+    @unittest.skipUnless(HAS_KEY, "no OPENROUTER_API_KEY")
+    def test_live_first_run(self):
+        self.storage = {}
+        self.load(["addEvent", "Friday mixer", "2026-12-04"], ["addEvent", "Case comp", "2026-12-05"], ["click", "setup-done"])
+        self.load(*paste(DAY_1), ["click", "apply"], sort=real_server)
+        mixer = self.board()["events"][0]
+        self.assertIn("405", " ".join(t["detail"] for t in mixer["tasks"] if t["status"] == "confirmed"))
+        self.load(*paste(DAY_2), ["click", "apply"], sort=real_server)
+        mixer, case = self.board()["events"][:2]
+        self.assertIn("done", [t["status"] for t in mixer["tasks"] if "flyer" in t["task"].lower()])
+        self.assertTrue(case["tasks"])
 
     @unittest.skipUnless(HAS_KEY, "no OPENROUTER_API_KEY")
     def test_live_day_1_refresh_day_2(self):

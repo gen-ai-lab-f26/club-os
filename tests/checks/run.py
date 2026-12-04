@@ -122,7 +122,7 @@ def plain(chat, prompt=PLAIN_PROMPT):
         "model": app.setting("OPENROUTER_MODEL") or app.DEFAULT_MODEL,
         "messages": [{"role": "user", "content": prompt.format(events=events, chat=chat)}],
         "temperature": 0, "max_tokens": 8000, "reasoning": {"enabled": False},
-        "provider": {"data_collection": "deny"}})
+        "provider": app.PRIVATE})
     if response.status_code != 200:
         sys.exit("OpenRouter refused the plain prompt (error {})".format(response.status_code))
     answer = response.json()

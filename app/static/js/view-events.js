@@ -56,6 +56,19 @@ function eventHtml(event) {
     <div class="bf"><span>${from}</span>${event.staleSince ? '<button class="link" data-paste>Paste a chat</button>' : `<button class="link" data-remove-event="${id}">Remove</button>`}</div></article>`;
 }
 
+// The first thing a new board shows. Knowing the events up front makes the first paste sort better.
+export function setupHtml() {
+  const added = state.events.map((event) => `<li><b>${esc(event.name)}</b><span>${esc(dateLabel(event.date))}</span>
+    <button class="rm" data-remove-event="${esc(event.id)}" aria-label="Remove ${esc(event.name)}">×</button></li>`).join('');
+  return `<section class="setup"><div class="sh"><h1>What's on this week?</h1><p>Add your events first, so Docket knows where each message belongs.</p></div>
+    ${added ? `<ul>${added}</ul>` : ''}
+    <form data-setup-event><div class="field"><label class="lbl" for="setup-name">Event</label><input id="setup-name" placeholder="Friday mixer" autocomplete="off" required></div>
+    <div class="field"><label class="lbl" for="setup-date">Date</label><input id="setup-date" type="date" min="${realToday()}"></div>
+    <button class="${added ? 'ghost' : 'primary'}">Add event</button></form>
+    <div class="actions">${added ? '<button class="primary" data-setup-done>Next, paste a chat</button>' : '<button class="link" data-setup-done>Skip, I\'ll just paste a chat</button>'}</div>
+    ${added ? '' : '<p class="muted small">Just looking? <button class="link" data-clear="sample">Try the sample club</button></p>'}</section>`;
+}
+
 export function eventsHtml() {
   const soonest = [...state.events].sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
   return `<section><div class="sh"><h1>Events</h1><p>Everything coming up, soonest first. Pasted chats keep each one current.</p></div>

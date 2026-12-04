@@ -25,32 +25,26 @@ function toRequest(text, events) {
 // The server's answer in the shape the review step uses. New events become updates to 'new'.
 function fromResponse({ messages, updates, new_events: newEvents, notice }) {
   const find = (quote) => messages.find((m) => m.id === quote.message_id);
+  const read = (u, newEvent) => ({
+    event: u.event_id,
+    new_event: newEvent,
+    taskId: u.task_id,
+    task: u.task_name,
+    status: keyOf(u.new_status),
+    conflict: u.conflict,
+    detail: u.detail,
+    change: u.change,
+    decision: u.decision,
+    quotes: u.quotes.map(find),
+  });
   return {
     messages,
     notice,
     updates: [
-      ...updates.map((u) => ({
-        event: u.event_id,
-        new_event: null,
-        taskId: u.task_id,
-        task: u.task_name,
-        status: keyOf(u.new_status),
-        conflict: u.conflict,
-        detail: u.detail,
-        change: u.change,
-        decision: u.decision,
-        quotes: u.quotes.map(find),
-      })),
-      ...newEvents.map((e) => ({
-        event: 'new',
-        new_event: e.name,
-        task: e.task_name,
-        status: 'not_started',
-        detail: e.detail,
-        change: e.task_name ? `Starts with ${e.task_name}` : '',
-        decision: null,
-        quotes: e.messages.map(find),
-      })),
+      ...updates.map((u) => read(u, null)),
+      // An event with no tasks comes from the keyword rules. Its messages are filed as they are.
+      ...newEvents.flatMap((e) => (e.tasks.length ? e.tasks.map((t) => read(t, e.name))
+        : [{ event: 'new', new_event: e.name, task: null, quotes: e.messages.map(find) }])),
     ],
   };
 }

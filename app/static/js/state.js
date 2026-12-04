@@ -17,6 +17,7 @@ export const emptyBoard = () => ({
   pastedOn: null,      // the date of the last paste
   today: null,         // only the sample pretends it's another day
   nextId: 1,
+  setup: null,         // adding the first events: null, then 'adding', then 'done'
 });
 
 export const sampleBoard = () => ({
@@ -87,8 +88,11 @@ export function readProof(proof) {
 
 // ---------- events and tasks ----------
 
-export function addEvent(name) {
-  const event = { id: newId('event'), name, date: null, source: null, mine: true, tasks: [] };
+// A new board asks for this week's events before the first paste.
+export const needsSetup = () => state.setup === 'adding' || (!state.setup && !state.events.length && !state.pastes);
+
+export function addEvent(name, date = null) {
+  const event = { id: newId('event'), name, date, source: null, mine: true, tasks: [] };
   state.events.push(event);
   return event;
 }

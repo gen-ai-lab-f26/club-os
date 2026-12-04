@@ -4,7 +4,7 @@ import { sortChat } from './api.js';
 import * as store from './state.js';
 import { esc, dateLabel, dayOf, realToday, STATUS } from './format.js';
 import { decisionsHtml } from './view-decisions.js';
-import { eventsHtml } from './view-events.js';
+import { eventsHtml, setupHtml } from './view-events.js';
 import { pasteHtml, chatHtml, startOverHtml } from './view-panel.js';
 import { readBoard, writeBoard, onOtherTab, saveCode } from './storage.js';
 
@@ -17,11 +17,11 @@ let lastSaved;
 let saveFailed = false;
 
 function loadBoard() {
-  store.useBoard(readBoard() || store.sampleBoard());
+  store.useBoard(readBoard() || store.emptyBoard());
   lastSaved = JSON.stringify(store.currentBoard());
 }
 
-// Only writes when the board has changed, so an untouched sample is never saved.
+// Only writes when the board has changed.
 function save() {
   const now = JSON.stringify(store.currentBoard());
   if (now === lastSaved) return;
@@ -41,9 +41,10 @@ function render() {
   const waiting = store.openDecisions().length;
   const tab = (view, name, count, hot) => `<button data-nav="${view}"${state.view === view ? ' aria-current="page"' : ''}><span>${name}</span><em class="${hot ? 'hot' : ''}">${count}</em></button>`;
   $('today').textContent = dateLabel(state.today || realToday());
-  $('nav').innerHTML = tab('decisions', 'Decisions', waiting, waiting > 0) + tab('events', 'Events', state.events.length, false);
+  const setup = store.needsSetup();
+  $('nav').innerHTML = setup ? '' : tab('decisions', 'Decisions', waiting, waiting > 0) + tab('events', 'Events', state.events.length, false);
   $('srcline').innerHTML = `<span><i class="${state.pastes ? 'on' : ''}"></i>WeChat, ${esc(pastedText())}</span>${saveFailed ? '<span class="error" role="alert">Not saved. Your browser\'s storage is full or off.</span>' : ''}`;
-  $('view').innerHTML = state.view === 'events' ? eventsHtml() : decisionsHtml();
+  $('view').innerHTML = setup ? setupHtml() : state.view === 'events' ? eventsHtml() : decisionsHtml();
 }
 
 let panelOpener = null;
@@ -189,7 +190,20 @@ const clicks = {
   },
   removeTask(value) { const [eventId, i] = value.split(':'); store.findEvent(eventId).tasks.splice(Number(i), 1); render(); },
   removeEvent(value) { const event = store.removeEvent(value); render(); toast(`Removed ${event.name}.`); },
-  paste() { state.review = null; state.error = ''; showPanel(pasteHtml()); },
+  setupDone() {
+    state.setup = 'done';
+    state.view = 'events';
+    render();
+    clicks.paste();
+  },
+  paste() {
+    if (store.needsSetup()) {
+      $('setup-name').focus();
+      return toast('Add this week\'s events first, or skip.');
+    }
+    state.review = null; state.error = '';
+    showPanel(pasteHtml());
+  },
   sample() { state.text = data.sample.text; state.source = data.sample.source; showPanel(pasteHtml()); },
   sort,
   back() { state.review = null; showPanel(pasteHtml()); },
@@ -232,6 +246,12 @@ document.addEventListener('submit', (e) => {
   const input = e.target.querySelector('input');
   const name = input.value.trim();
   if (!name) return;
+  if ('setupEvent' in e.target.dataset) {
+    store.addEvent(name, e.target.querySelector('[type="date"]').value || null);
+    state.setup = 'adding';
+    render();
+    return $('setup-name').focus();
+  }
   const event = 'addEvent' in e.target.dataset ? store.addEvent(name) : store.findEvent(e.target.dataset.addTask);
   if (!('addEvent' in e.target.dataset)) store.addTask(event, name);
   render();
