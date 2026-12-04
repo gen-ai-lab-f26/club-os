@@ -6,14 +6,14 @@ Your agent reads this file first. Keep it short and current.
 
 - **What this builds:** [One or two sentences]
 - **Who it's for:** see `INTENT.md`
-- **Stack:** [For example: Python 3.12, one HTML page, the OpenRouter API]
+- **Stack:** Python 3.9 or newer (FastAPI), plain HTML, CSS and JavaScript with no build step, the OpenRouter API
 - **Product Page:** `docs/index.md`, plain Markdown that GitHub Pages turns into the team's public page. Fill it only with facts from `INTENT.md` and `TEST_LOG.md`, and leave a [bracket] where the team has no answer yet.
 
 ## Commands
 
-- **Install:** `[For example: python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt]`
-- **Run:** `[For example: python app.py]`
-- **Check:** `[For example: python tests/check.py]`
+- **Install:** `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`, then `cp .env.example .env` and fill it in
+- **Run:** `.venv/bin/python app.py`, then open http://127.0.0.1:8000
+- **Check:** `.venv/bin/python -m unittest discover tests -v`. The live tests only run if `.env` has a key, and cost a little.
 
 ## Rules
 

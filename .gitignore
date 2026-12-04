@@ -28,3 +28,6 @@ build/
 out/
 .DS_Store
 *.log
+
+# Run logs
+logs/

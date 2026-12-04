@@ -36,6 +36,7 @@ kbd{font-family:var(--mono);font-size:10.5px;color:var(--faint);border:1px solid
 .link{font-size:13px;color:var(--ink);text-decoration:underline;text-decoration-color:var(--faint);text-underline-offset:3px}
 .actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .error{color:var(--red);font-size:13px}
+.notice{border-left:3px solid var(--wait);padding:2px 0 2px 12px;font-size:13px}
 @keyframes flash{0%{box-shadow:0 0 0 4px var(--ok-soft)}100%{box-shadow:0 0 0 0 transparent}}
 
 /* ---------- page and sidebar ---------- */

@@ -62,15 +62,28 @@ Pull before you start (`git pull`), commit when something works, and push when y
 
 ## Running it
 
-You need Python 3 and a browser. There is nothing to install or build. From the repo folder:
+**Set up once.** You need Python 3.9 or newer.
 
 ```bash
-python3 -m http.server 8000 --bind 127.0.0.1 --directory app/static
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+cp .env.example .env
 ```
 
-Then open http://127.0.0.1:8000. Press Ctrl+C to stop. Opening `index.html` directly won't work, because browsers block JavaScript modules on `file://` pages.
+Then open `.env` and fill in `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` (for example `deepseek/deepseek-v4-flash`).
 
-This is the front end only. Sorting uses simple keyword rules written for the sample chat, not AI, and a refresh resets everything.
+**Run the app:**
 
-- **Sample data:** `app/static/js/data.js`
-- **Sorting:** `sortChat(text, events)` in `app/static/js/api.js`, which will call `/api/sort` once the backend is ready
+```bash
+.venv/bin/python app.py
+```
+
+Open http://127.0.0.1:8000. Press Ctrl+C to stop. Only your own computer can reach it.
+
+**Run the tests:** `.venv/bin/python -m unittest discover tests -v`. The live tests only run if there's a key, and cost a little.
+
+Good to know:
+
+- **No key, an error or a timeout:** Docket uses simple keyword rules instead, and the review screen says so. They only understand chats like the sample.
+- **Privacy:** pasted chats go to OpenRouter, which is told to use only hosts that don't collect data. Use made-up or anonymized chats.
+- **Cost:** every run adds a line to `logs/runs.jsonl` with the model, tokens and the cost OpenRouter reports. It never holds chat text and stays off GitHub.
+- **Sample data:** `app/static/data.json`. A refresh resets everything to it.
