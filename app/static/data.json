@@ -30,6 +30,7 @@
           "task": "Speaker",
           "status": "needs_you",
           "detail": "No reply in 3 days.",
+          "changedOn": "2026-11-29",
           "decision": "speaker"
         },
         {
@@ -442,7 +443,7 @@
       "event": "gm",
       "task": "Room",
       "status": "needs_you",
-      "detail": "KMC backup found, $180. Co-host is asking too.",
+      "detail": "Co-host is asking too.",
       "change": "Adds context to your room call"
     },
     {

@@ -1,56 +1,87 @@
 // Every "smart" call goes through this file. The rest of the app doesn't know how sorting works.
 import { keywordSort } from './keyword-sorter.js';
 import { STATUS } from './format.js';
+import { fullDetail } from './state.js';
+import { readCode } from './storage.js';
 
 export const SORTER_LABEL = 'Sorted by AI through OpenRouter';
 
 const keyOf = (label) => Object.keys(STATUS).find((key) => STATUS[key].label === label);
 
 // Only what the sorter needs. Quotes and history stay in the browser.
-function toRequest(text, events) {
+function toRequest(text, events, now = null) {
   return {
     text,
+    now,
     events: events.map((event) => ({
       id: event.id,
       name: event.name,
       date: event.date || null,
       keywords: event.keywords || [],
-      tasks: event.tasks.map((t) => ({ id: t.id, name: t.task, status: STATUS[t.status].label, detail: t.detail || '' })),
+      tasks: event.tasks.map((t) => ({ id: t.id, name: t.task, status: STATUS[t.status].label, detail: fullDetail(t) })),
     })),
   };
 }
 
 // The server's answer in the shape the review step uses. New events become updates to 'new'.
-function fromResponse({ messages, updates, new_events: newEvents, notice }) {
+function fromResponse({ messages, updates, new_events: newEvents, dates = [], notice }) {
   const find = (quote) => messages.find((m) => m.id === quote.message_id);
+  const read = (u, newEvent) => ({
+    event: u.event_id,
+    new_event: newEvent,
+    taskId: u.task_id,
+    task: u.task_name,
+    status: keyOf(u.new_status),
+    conflict: u.conflict,
+    detail: u.detail,
+    change: u.change,
+    decision: u.decision,
+    deadline: u.deadline,
+    choices: u.choices,
+    check: u.check,
+    quotes: u.quotes.map(find),
+  });
   return {
     messages,
     notice,
+    dates: [
+      ...dates.map((d) => ({ event: d.event_id, date: d.date, check: d.check, quote: find(d.date_quote) })),
+      ...newEvents.filter((e) => e.date).map((e) => ({ event: 'new', name: e.name, date: e.date, quote: find(e.date_quote) })),
+    ],
     updates: [
-      ...updates.map((u) => ({
-        event: u.event_id,
-        new_event: null,
-        taskId: u.task_id,
-        task: u.task_name,
-        status: keyOf(u.new_status),
-        conflict: u.conflict,
-        detail: u.detail,
-        change: u.change,
-        decision: u.decision,
-        quotes: u.quotes.map(find),
-      })),
-      ...newEvents.map((e) => ({
-        event: 'new',
-        new_event: e.name,
-        task: e.task_name,
-        status: 'not_started',
-        detail: e.detail,
-        change: e.task_name ? `Starts with ${e.task_name}` : '',
-        decision: null,
-        quotes: e.messages.map(find),
-      })),
+      ...updates.map((u) => read(u, null)),
+      // An event with no tasks comes from the keyword rules. Its messages are filed as they are.
+      ...newEvents.flatMap((e) => (e.tasks.length ? e.tasks.map((t) => read(t, e.name))
+        : [{ event: 'new', new_event: e.name, task: null, quotes: e.messages.map(find) }])),
     ],
   };
+}
+
+const headers = () => ({ 'Content-Type': 'application/json', 'X-Access-Code': encodeURIComponent(readCode()) });
+
+// True if the server has a Slack token.
+export async function slackReady() {
+  try {
+    const response = await fetch('/api/slack', { method: 'GET', headers: headers() });
+    return response.ok && (await response.json()).on;
+  } catch {
+    return false;
+  }
+}
+
+// The last 24 hours of Slack: { text, links, channels, missing }. The text looks like a pasted chat.
+// Only reads, never posts.
+export async function pullSlack() {
+  let response;
+  let body;
+  try {
+    response = await fetch('/api/slack', { method: 'POST', headers: headers(), body: '{}', signal: AbortSignal.timeout(40000) });
+    body = await response.json();
+  } catch {
+    throw new Error('Docket\'s server couldn\'t be reached. Nothing was changed.');
+  }
+  if (!response.ok) throw Object.assign(new Error(body.detail), { needsCode: response.status === 401 });
+  return body;
 }
 
 /**
@@ -58,24 +89,26 @@ function fromResponse({ messages, updates, new_events: newEvents, notice }) {
  *
  * text:   the whole pasted chat
  * events: the events in state.js
+ * now:    today, so "Thursday" can become a date
  *
- * Resolves to { messages, updates, notice }. Messages that no update quotes are small talk and
+ * Resolves to { messages, updates, dates, notice }. Messages that no update quotes are small talk and
  * show under Skipped. `notice` says when keyword rules were used or a suggestion was left out.
  * Rejects with an Error the president can read when the chat itself is the problem.
  */
-export async function sortChat(text, events) {
+export async function sortChat(text, events, now) {
   let response;
   try {
     response = await fetch('/api/sort', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(toRequest(text, events)),
+      headers: headers(),
+      body: JSON.stringify(toRequest(text, events, now)),
       signal: AbortSignal.timeout(70000), // the server makes up to two 30-second requests
     });
     if (response.ok) return fromResponse(await response.json());
   } catch (error) {
     console.warn('Sorting on the server failed:', error);
   }
+  if (response?.status === 401) throw Object.assign(new Error((await response.json()).detail), { needsCode: true });
   if (response?.status === 413) throw new Error((await response.json()).detail);
   return {
     ...keywordSort(text, events),
