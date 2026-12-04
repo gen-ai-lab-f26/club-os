@@ -1,5 +1,4 @@
 // Small helpers for turning data into text on the page.
-import { data } from './data.js';
 
 // `cls` is the CSS class for the status colour.
 export const STATUS = {
@@ -22,8 +21,7 @@ export function clip(text) {
   return text.length > 70 ? text.slice(0, 68) + '…' : text;
 }
 
-export function todayIso() {
-  if (data.today) return data.today;
+export function realToday() {
   const now = new Date();
   return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
 }
@@ -35,9 +33,12 @@ export function dateLabel(iso) {
   return noon(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
-export function daysLeft(iso) {
+// "today", or "on Thu, Dec 3".
+export const dayOf = (iso) => (iso === realToday() ? 'today' : `on ${dateLabel(iso)}`);
+
+export function daysLeft(iso, today) {
   if (!iso) return '';
-  const days = Math.round((noon(iso) - noon(todayIso())) / 864e5);
+  const days = Math.round((noon(iso) - noon(today)) / 864e5);
   if (days < 0) return '';
   return days === 0 ? ' · today' : days === 1 ? ' · tomorrow' : ` · in ${days} days`;
 }

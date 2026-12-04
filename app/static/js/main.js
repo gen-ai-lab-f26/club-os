@@ -2,22 +2,47 @@
 import { data } from './data.js';
 import { sortChat } from './api.js';
 import * as store from './state.js';
-import { esc, dateLabel, todayIso, STATUS } from './format.js';
+import { esc, dateLabel, dayOf, realToday, STATUS } from './format.js';
 import { decisionsHtml } from './view-decisions.js';
 import { eventsHtml } from './view-events.js';
-import { pasteHtml, chatHtml } from './view-panel.js';
+import { pasteHtml, chatHtml, startOverHtml } from './view-panel.js';
+import { readBoard, writeBoard, onOtherTab } from './storage.js';
 
 const { state } = store;
 const $ = (id) => document.getElementById(id);
 
+// ---------- saving ----------
+
+let lastSaved;
+let saveFailed = false;
+
+function loadBoard() {
+  store.useBoard(readBoard() || store.sampleBoard());
+  lastSaved = JSON.stringify(store.currentBoard());
+}
+
+// Only writes when the board has changed, so an untouched sample is never saved.
+function save() {
+  const now = JSON.stringify(store.currentBoard());
+  if (now === lastSaved) return;
+  saveFailed = !writeBoard(store.currentBoard());
+  if (!saveFailed) lastSaved = now;
+}
+
 // ---------- drawing ----------
 
+function pastedText() {
+  if (state.pastes) return `pasted ${dayOf(state.pastedOn)}`;
+  return state.today ? `last pasted ${data.lastPaste}` : 'nothing pasted yet';
+}
+
 function render() {
+  save();
   const waiting = store.openDecisions().length;
   const tab = (view, name, count, hot) => `<button data-nav="${view}"${state.view === view ? ' aria-current="page"' : ''}><span>${name}</span><em class="${hot ? 'hot' : ''}">${count}</em></button>`;
-  $('today').textContent = dateLabel(todayIso());
+  $('today').textContent = dateLabel(state.today || realToday());
   $('nav').innerHTML = tab('decisions', 'Decisions', waiting, waiting > 0) + tab('events', 'Events', state.events.length, false);
-  $('srcline').innerHTML = `<span><i class="${state.pastes ? 'on' : ''}"></i>WeChat, ${state.pastes ? 'pasted today' : 'last pasted ' + esc(data.lastPaste)}</span>`;
+  $('srcline').innerHTML = `<span><i class="${state.pastes ? 'on' : ''}"></i>WeChat, ${esc(pastedText())}</span>${saveFailed ? '<span class="error" role="alert">Not saved. Your browser\'s storage is full or off.</span>' : ''}`;
   $('view').innerHTML = state.view === 'events' ? eventsHtml() : decisionsHtml();
 }
 
@@ -167,6 +192,15 @@ const clicks = {
   sort,
   back() { state.review = null; showPanel(pasteHtml()); },
   apply,
+  startOver() { showPanel(startOverHtml()); },
+  clear(value) {
+    store.useBoard(value === 'sample' ? store.sampleBoard() : store.emptyBoard());
+    state.text = '';
+    state.view = value === 'sample' ? 'decisions' : 'events';
+    closePanel();
+    render();
+    toast(value === 'sample' ? 'Sample club loaded.' : 'Board cleared.');
+  },
   close: closePanel,
 };
 
@@ -209,7 +243,10 @@ document.addEventListener('input', (e) => {
     state.text = value;
     document.querySelector('[data-sort]').disabled = !value.trim();
   }
-  if (dataset.draft) state.edits[dataset.draft] = value;
+  if (dataset.draft) {
+    state.edits[dataset.draft] = value;
+    save();
+  }
   if ('newName' in dataset) state.review.names[dataset.newName] = value;
 });
 
@@ -248,4 +285,11 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+onOtherTab(() => {
+  closePanel(); // a half-finished review belongs to the old board; the pasted text is kept
+  loadBoard();
+  render();
+});
+
+loadBoard();
 render();

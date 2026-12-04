@@ -100,6 +100,12 @@ The first try looked perfect on memory, but in 4 of 10 runs it left the mixer in
 | 2026-12-03 | Same command, with a key and `deepseek/deepseek-v4.1-flash` | 22 passed, including 2 live tests |
 | 2026-12-03 | Same command, after the event card fix | 22 passed, including 2 live tests |
 | 2026-12-03 | Same command, after the settled button and skipping old news | 23 passed, including 2 live tests |
+| 2026-12-03 | Same command, after saving the board in the browser and adding Start over | 33 passed, including 3 live tests |
+
+**Saving the board, 2026-12-03.** The tests in [`tests/test_saving.py`](./tests/test_saving.py) run the page's real code in macOS's JavaScript engine, not in a browser. Each refresh is a new process that starts with only what was saved.
+
+- **Sample board, live model, one run:** we pasted day 1, refreshed, pasted day 2 and refreshed again. Only the flyer and the judges changed on day 2. Day 1's room was still there.
+- **Empty board after Start over, live model, one run:** the board saved, but the sorting was poor. Day 1 gave only the gala. Day 2 put the mixer's flyer in an event of its own, and marked a flyer that was already posted as Not started. **Not fixed yet.** This is how a tester with their own club would start.
 
 **Live runs, cost as reported by OpenRouter:**
 

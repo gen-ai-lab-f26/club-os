@@ -1,35 +1,59 @@
 // What Docket knows right now, and every way it can change. Nothing here touches the page.
-// It lives in memory, so a refresh goes back to the sample data.
+// main.js saves the board in the browser after each change. The rest of `state` is only what's on screen.
 import { data } from './data.js';
-import { clip } from './format.js';
+import { clip, realToday } from './format.js';
 
 const copy = (value) => JSON.parse(JSON.stringify(value));
 
-export const state = {
+// A board is everything worth keeping after a refresh.
+export const emptyBoard = () => ({
+  events: [],
+  decisions: [],
+  chats: {},
+  picks: {},           // decision id -> chosen option
+  edits: {},           // decision id -> edited reply
+  source: '',          // the name of the last chat
+  pastes: 0,
+  pastedOn: null,      // the date of the last paste
+  today: null,         // only the sample pretends it's another day
+  nextId: 1,
+});
+
+export const sampleBoard = () => ({
+  ...emptyBoard(),
   events: copy(data.events),
   decisions: copy(data.decisions),
   chats: copy(data.chats),
+  source: data.sample.source,
+  today: data.today,
+});
+
+export const state = {
+  ...sampleBoard(),
 
   // what's on screen
   view: 'decisions',   // or 'events'
   open: data.decisions[0]?.id ?? null, // the decision that's unfolded
   flash: null,         // the decision to highlight
   menu: null,          // the open status menu, as "eventId:taskIndex"
-  picks: {},           // decision id -> chosen option
-  edits: {},           // decision id -> edited reply
   lastDecided: null,   // for Undo
 
   // the paste panel
-  source: data.sample.source,
   text: '',
   sorting: false,
   error: '',
   review: null,        // { messages, updates, notice, rows, names }
-  pastes: 0,
 };
 
-let nextId = 1;
-const newId = (prefix) => prefix + nextId++;
+const newId = (prefix) => prefix + state.nextId++;
+
+export const currentBoard = () => Object.fromEntries(Object.keys(emptyBoard()).map((key) => [key, state[key]]));
+
+// Switch to a saved, empty or sample board.
+export function useBoard(board) {
+  Object.assign(state, emptyBoard(), copy(board), { flash: null, menu: null, lastDecided: null, review: null });
+  state.open = openDecisions()[0]?.id ?? null;
+}
 
 // ---------- looking things up ----------
 
@@ -171,7 +195,7 @@ function applyUpdate(event, update, messages, chat) {
   let task = event.tasks.find((t) => t.id === update.taskId)
     || event.tasks.find((t) => t.task.toLowerCase() === update.task.toLowerCase());
   if (task && messages.every((m) => hasQuote(task, m))) return null;
-  const proof = messages.map((m) => ({ chat, index: m.id - 1, fresh: true }));
+  const proof = messages.map((m) => ({ chat, index: m.id - 1 }));
   task ||= addTask(event, update.task);
   task.fromChat = true;
 
@@ -208,14 +232,14 @@ function fileMessage(event, message, chat) {
   const task = addTask(event, 'From ' + (message.who || 'chat'));
   task.detail = clip(message.text);
   task.fromChat = true;
-  setStatus(task, 'not_started', [{ chat, index: message.id - 1, fresh: true }]);
+  setStatus(task, 'not_started', [{ chat, index: message.id - 1 }]);
   return true;
 }
 
 export function applyReview() {
   const { messages, updates, rows, names } = state.review;
   const chat = newId('paste');
-  state.chats[chat] = { title: state.source, sub: 'Pasted today', messages };
+  state.chats[chat] = { title: state.source, pastedOn: realToday(), messages };
 
   const eventFor = (row) => {
     if (row.to !== 'new') return findEvent(row.to);
@@ -230,6 +254,7 @@ export function applyReview() {
     touched.add(event.id);
     delete event.staleSince;
     event.updatedFrom = state.source;
+    event.updatedOn = realToday();
   };
 
   for (const update of updates.filter((u) => u.task)) {
@@ -252,6 +277,7 @@ export function applyReview() {
   }
 
   state.pastes += 1;
+  state.pastedOn = realToday();
   state.review = null;
   state.text = '';
   const show = newDecision || settled;

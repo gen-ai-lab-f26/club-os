@@ -1,6 +1,6 @@
 // The Events screen: a card per event, with its tasks and the status menu.
 import { state, isOpen, fullDetail, readProof } from './state.js';
-import { esc, clip, dateLabel, daysLeft, todayIso, STATUS, MENU_STATUSES } from './format.js';
+import { esc, clip, dateLabel, dayOf, daysLeft, realToday, STATUS, MENU_STATUSES } from './format.js';
 
 // Newest first, so the top entry explains the current status.
 function historyHtml(task) {
@@ -45,11 +45,12 @@ function pillHtml(event) {
 
 function eventHtml(event) {
   const id = esc(event.id);
+  const today = state.today || realToday();
   const from = event.staleSince ? `Not updated since ${esc(event.staleSince)}`
-    : event.updatedFrom ? `Updated from ${esc(event.updatedFrom)} today`
+    : event.updatedFrom ? `Updated from ${esc(event.updatedFrom)} ${dayOf(event.updatedOn)}`
       : event.mine ? 'You made this' : `From ${esc(event.source)}`;
   return `<article class="bc${event.tasks.some(isOpen) ? ' r' : ''}" id="event-${id}"><div class="bh"><h3>${esc(event.name)}</h3>${pillHtml(event)}</div>
-    <label class="bd"><span>${esc(dateLabel(event.date) + daysLeft(event.date))}</span><input type="date" data-date="${id}" value="${esc(event.date)}" min="${todayIso()}" aria-label="Date for ${esc(event.name)}"></label>
+    <label class="bd"><span>${esc(dateLabel(event.date) + daysLeft(event.date, today))}</span><input type="date" data-date="${id}" value="${esc(event.date)}" min="${today}" aria-label="Date for ${esc(event.name)}"></label>
     <ul class="cl">${event.tasks.map((task, i) => taskHtml(event, task, i)).join('')}</ul>
     <form class="addtask" data-add-task="${id}"><label for="add-${id}" hidden>Add a task</label><input id="add-${id}" placeholder="+ Add a task" autocomplete="off"></form>
     <div class="bf"><span>${from}</span>${event.staleSince ? '<button class="link" data-paste>Paste a chat</button>' : `<button class="link" data-remove-event="${id}">Remove</button>`}</div></article>`;

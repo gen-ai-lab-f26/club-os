@@ -1,7 +1,7 @@
-// The side panel: paste a chat, review how it was sorted, or read the chat behind a quote.
+// The side panel: paste a chat, review how it was sorted, read the chat behind a quote, or start over.
 import { state, findDecision, isOpen, readProof } from './state.js';
 import { SORTER_LABEL } from './api.js';
-import { esc, STATUS } from './format.js';
+import { esc, dayOf, STATUS } from './format.js';
 
 const header = (title) => `<div class="sh2"><span class="ctx">${esc(title)}</span><button class="x" data-close aria-label="Close">×</button></div>`;
 
@@ -78,7 +78,17 @@ function reviewHtml() {
 export function chatHtml(decisionId, proofIndex) {
   const proof = findDecision(decisionId).proof[proofIndex];
   const { chat } = readProof(proof);
-  return `${header(chat.sub)}<div class="sb"><h2>${esc(chat.title)}</h2><div class="msgs">
+  return `${header(chat.pastedOn ? `Pasted ${dayOf(chat.pastedOn)}` : chat.sub)}<div class="sb"><h2>${esc(chat.title)}</h2><div class="msgs">
     ${chat.messages.map((m, i) => `<div class="dm${i === proof.index ? ' hl' : ''}"><span class="who"><b>${esc(m.who || 'Message')}</b>${esc(m.time)}</span><p>${esc(m.text)}</p></div>`).join('')}</div>
     <p class="muted small">${chat.sub === 'Slack' ? 'In the real product this opens the thread in Slack.' : 'Kept from what you pasted, so you can always check.'}</p></div>`;
+}
+
+// ---------- start over ----------
+
+export function startOverHtml() {
+  const events = state.events.length;
+  return `${header('Start over')}<div class="sb"><div><h2>Clear your board?</h2>
+    <p class="muted">This deletes ${events} event${events === 1 ? '' : 's'}, every decision and the chats you pasted from this browser. You can't undo it.</p></div>
+    <div class="actions"><button class="primary" data-clear="empty">Clear the board</button><button class="ghost" data-close>Cancel</button></div>
+    <p class="muted small">Just trying Docket? <button class="link" data-clear="sample">Replace it with the sample club</button></p></div>`;
 }

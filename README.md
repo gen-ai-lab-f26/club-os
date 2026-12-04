@@ -86,4 +86,5 @@ Good to know:
 - **No key, an error or a timeout:** Docket uses simple keyword rules instead, and the review screen says so. They only understand chats like the sample.
 - **Privacy:** pasted chats go to OpenRouter, which is told to use only hosts that don't collect data. Use made-up or anonymized chats.
 - **Cost:** every run adds a line to `logs/runs.jsonl` with the model, tokens and the cost OpenRouter reports. It never holds chat text and stays off GitHub.
-- **Sample data:** `app/static/data.json`. A refresh resets everything to it.
+- **Saving:** the board and the pasted chats are saved in the browser you use, on that computer only. **Start over** in the sidebar deletes them. `127.0.0.1:8000` and `localhost:8000` count as two different boards, so always use the same one.
+- **Sample data:** `app/static/data.json`. New browsers start with it, and Start over can bring it back.

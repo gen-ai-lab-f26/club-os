@@ -36,9 +36,9 @@ Start with presidents of NYU student clubs that run on WeChat. Ask each early te
 - Room reservations or reimbursement processing
 - Accounts or a board shared with the e-board
 
-The board also resets when the page is refreshed. Saving it has to come before anyone can use Docket day after day.
+The board is saved only in the browser where it was made, so it doesn't follow the president to another device.
 
 ## 9. Riskiest assumption
-**First, the habit.** Presidents may not paste their chats every day. If they stop, the board goes out of date and Docket is no better than scrolling. Once the board saves, we'll ask two or three presidents to use it for several days without reminders and count the days they paste.
+**First, the habit.** Presidents may not paste their chats every day. If they stop, the board goes out of date and Docket is no better than scrolling. We'll ask two or three presidents to use it for three days without reminders and count the days they paste.
 
 **Second, model accuracy.** A cheap model may miss or misplace an update in a long, messy chat. One version we dropped put a new room on the wrong event in 4 of 10 runs. Our chats so far are all made up, so we still need to see how Docket handles the way real clubs talk.

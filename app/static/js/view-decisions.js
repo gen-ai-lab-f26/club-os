@@ -1,11 +1,11 @@
 // The Decisions screen: each call with its quotes, options and drafted reply.
 import { state, openDecisions, placeOf, readProof } from './state.js';
-import { esc, STATUS } from './format.js';
+import { esc, realToday, STATUS } from './format.js';
 
 function quoteHtml(decision, proof, i) {
   const { chat, message } = readProof(proof);
   return `<div class="q"><blockquote>${esc(message.text)}</blockquote><div class="meta">
-    <span><b>${esc(message.who || 'Message')}</b>, ${esc(chat.title)}${message.time ? ', ' + esc(message.time) : ''}${proof.fresh ? '<span class="new">From today\'s paste</span>' : ''}</span>
+    <span><b>${esc(message.who || 'Message')}</b>, ${esc(chat.title)}${message.time ? ', ' + esc(message.time) : ''}${chat.pastedOn === realToday() ? '<span class="new">From today\'s paste</span>' : ''}</span>
     <button class="link" data-chat="${esc(decision.id)}:${i}">Open the chat</button></div></div>`;
 }
 
