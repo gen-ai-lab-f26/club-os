@@ -19,6 +19,7 @@ export function pasteHtml() {
     <div class="field"><label class="lbl" for="source">Which chat</label><input id="source" value="${esc(state.source)}"></div>
     <div class="field"><label class="lbl" for="chat">Messages</label><textarea class="paste" id="chat" placeholder="Select all in WeChat, copy, paste here.">${esc(state.text)}</textarea>
     ${empty ? '<button class="link" data-sample>Use a sample group chat</button>' : ''}</div>
+    ${state.needsCode ? '<div class="field"><label class="lbl" for="code">Access code</label><input id="code" type="password" autocomplete="off"></div>' : ''}
     ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ''}
     <div class="actions"><button class="primary" data-sort${empty ? ' disabled' : ''}>Sort messages</button><button class="ghost" data-close>Cancel</button>
     <span class="muted how">${esc(SORTER_LABEL)}</span></div></div>`;

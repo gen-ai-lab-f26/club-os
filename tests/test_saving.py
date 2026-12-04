@@ -134,6 +134,15 @@ class Saving(unittest.TestCase):
         page = self.load(["click", "option", "room:0"], full=True)
         self.assertIn("Not saved", page["sidebar"])
 
+    def test_access_code_is_asked_for_and_kept(self):
+        refused = lambda request: {"status": 401, "detail": "Enter your access code."}
+        page = self.load(*paste(DAY_1), sort=refused)
+        self.assertIn("Access code", page["sheet"])
+        self.assertNotIn("keyword rules", page["sheet"])  # a refusal isn't a reason to sort another way
+        self.load(*paste(DAY_1), ["type", "code", " made-up-code "], sort=refused)
+        self.load(["click", "start-over"], ["click", "clear", "empty"])
+        self.assertEqual(self.storage["docket-code"], "made-up-code")
+
     def test_unreadable_board_does_not_break_the_page(self):
         for broken in ("{oops", "null", '{"version": 99, "board": {}}'):
             self.storage = {KEY: broken}

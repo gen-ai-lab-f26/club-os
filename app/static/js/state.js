@@ -42,6 +42,7 @@ export const state = {
   text: '',
   sorting: false,
   error: '',
+  needsCode: false,    // the server asked for an access code
   review: null,        // { messages, updates, notice, rows, names }
 };
 

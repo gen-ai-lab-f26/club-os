@@ -5,18 +5,22 @@ OpenRouter does the sorting, and the code below checks its answer. If the model 
 used, keyword rules take over and the response says so. Nothing is ever sent to anyone.
 """
 import asyncio
+import hmac
 import json
 import os
 import re
+import sys
 import time
 import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, List, Literal, Optional
+from urllib.parse import unquote
 
 import httpx
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -552,9 +556,24 @@ async def sort_chat(text, events):
 
 # ---------- web server ----------
 
+ONLINE = os.environ.get("RENDER_EXTERNAL_HOSTNAME")  # set by Render, never on your own computer
+
 app = FastAPI(title="Docket", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.middleware("http")
+async def check_access_code(request: Request, call_next):
+    """Everything that can spend money needs the code, if there is one. The page itself doesn't."""
+    code = setting("ACCESS_CODE")
+    if code and request.url.path.startswith("/api/"):
+        given = unquote(request.headers.get("x-access-code", ""))
+        if not hmac.compare_digest(given.encode("utf-8"), code.encode("utf-8")):
+            return JSONResponse({"detail": "That access code isn't right." if given else "Enter your access code."}, 401)
+    return await call_next(request)
+
+
 # Together with the JSON check below, this stops other websites from using your key.
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"] + ([ONLINE] if ONLINE else []))
 
 
 @app.middleware("http")
@@ -578,4 +597,9 @@ async def api_sort(body: SortRequest, request: Request):
 app.mount("/", StaticFiles(directory=STATIC, html=True))
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    if ONLINE:
+        if len(setting("ACCESS_CODE")) < 12:
+            sys.exit("Set ACCESS_CODE to at least 12 characters first. Without it, anyone could spend your credit.")
+        uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))
+    else:
+        uvicorn.run(app, host="127.0.0.1", port=8000)  # only this computer can reach it

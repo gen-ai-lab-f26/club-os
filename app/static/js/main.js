@@ -6,7 +6,7 @@ import { esc, dateLabel, dayOf, realToday, STATUS } from './format.js';
 import { decisionsHtml } from './view-decisions.js';
 import { eventsHtml } from './view-events.js';
 import { pasteHtml, chatHtml, startOverHtml } from './view-panel.js';
-import { readBoard, writeBoard, onOtherTab } from './storage.js';
+import { readBoard, writeBoard, onOtherTab, saveCode } from './storage.js';
 
 const { state } = store;
 const $ = (id) => document.getElementById(id);
@@ -98,8 +98,10 @@ async function sort() {
     const result = await sortChat(state.text, state.events);
     if (run !== sortRun) return;
     store.startReview(result);
+    state.needsCode = false;
   } catch (error) {
     if (run !== sortRun) return;
+    state.needsCode = Boolean(error.needsCode);
     state.error = error.message || 'Sorting failed. Nothing was changed.';
   }
   state.sorting = false;
@@ -239,6 +241,7 @@ document.addEventListener('submit', (e) => {
 document.addEventListener('input', (e) => {
   const { id, value, dataset } = e.target;
   if (id === 'source') state.source = value;
+  if (id === 'code') saveCode(value);
   if (id === 'chat') {
     state.text = value;
     document.querySelector('[data-sort]').disabled = !value.trim();

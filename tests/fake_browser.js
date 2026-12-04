@@ -32,7 +32,8 @@ let request = null; // a sort this run has no answer for yet
 globalThis.fetch = async (url, options) => {
   if (!options) return { json: async () => JSON.parse(readFile(root + '/data.json')) };
   if (!answers.length) { request = options.body; return new Promise(() => {}); }
-  return { ok: true, json: async () => answers.shift() };
+  const answer = answers.shift();
+  return { ok: !answer.status, status: answer.status || 200, json: async () => answer };
 };
 
 const tick = async () => { for (let i = 0; i < 50; i += 1) await null; };

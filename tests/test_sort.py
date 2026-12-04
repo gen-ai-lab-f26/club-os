@@ -7,11 +7,14 @@ a little. They check the task, status and quote, not the model's exact wording.
 """
 import asyncio
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -253,6 +256,29 @@ class Server(Offline):
         self.assertIn(plain.status_code, (415, 422))
         body["text"] = "x" * (app.MAX_CHAT + 1)
         self.assertEqual(client.post("/api/sort", json=body).status_code, 413)
+
+
+class AccessCode(Offline):
+    def post(self, code=None):
+        headers = {} if code is None else {"X-Access-Code": quote(code)}
+        return client.post("/api/sort", json={"text": SAMPLE, "events": events()}, headers=headers)
+
+    def test_sorting_needs_the_code_but_the_page_does_not(self):
+        self.settings["ACCESS_CODE"] = "春晚-made-up-code"
+        self.assertEqual(self.post().status_code, 401)
+        self.assertEqual(self.post("wrong").status_code, 401)
+        self.assertFalse(self.log.exists())  # refused before anything ran
+        self.assertEqual(self.post("春晚-made-up-code").status_code, 200)
+        self.assertEqual(client.get("/").status_code, 200)
+
+    def test_no_code_is_needed_on_your_own_computer(self):
+        self.assertEqual(self.post().status_code, 200)
+
+    def test_will_not_start_online_without_a_code(self):
+        env = dict(os.environ, RENDER_EXTERNAL_HOSTNAME="docket.example", ACCESS_CODE="short")
+        done = subprocess.run([sys.executable, str(ROOT / "app.py")], env=env, capture_output=True, text=True, timeout=20)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("Set ACCESS_CODE", done.stderr)
 
 
 @unittest.skipUnless(HAS_KEY, "no OPENROUTER_API_KEY")

@@ -79,6 +79,8 @@ Then open `.env` and fill in `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` (for ex
 
 Open http://127.0.0.1:8000. Press Ctrl+C to stop. Only your own computer can reach it.
 
+**Put it online (Render):** build with `pip install -r requirements.txt` and start with `python app.py`. Set `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` and `ACCESS_CODE` (12 characters or more) in Render's Environment page, never in the repo. The app won't start online without an access code. Testers type it the first time they sort a chat.
+
 **Run the tests:** `.venv/bin/python -m unittest discover tests -v`. The live tests only run if there's a key, and cost a little.
 
 Good to know:

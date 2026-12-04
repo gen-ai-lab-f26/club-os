@@ -27,3 +27,20 @@ export function onOtherTab(callback) {
     if (e.key === KEY || e.key === null) callback();
   });
 }
+
+// The access code for the online version. Kept apart from the board, so Start over doesn't forget it.
+let code = null;
+
+export function readCode() {
+  try {
+    code ??= localStorage.getItem('docket-code');
+  } catch { /* storage is off, so it only lasts until a refresh */ }
+  return code || '';
+}
+
+export function saveCode(value) {
+  code = value.trim();
+  try {
+    localStorage.setItem('docket-code', code);
+  } catch { /* same */ }
+}

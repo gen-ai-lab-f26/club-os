@@ -2,6 +2,7 @@
 import { keywordSort } from './keyword-sorter.js';
 import { STATUS } from './format.js';
 import { fullDetail } from './state.js';
+import { readCode } from './storage.js';
 
 export const SORTER_LABEL = 'Sorted by AI through OpenRouter';
 
@@ -69,7 +70,7 @@ export async function sortChat(text, events) {
   try {
     response = await fetch('/api/sort', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Access-Code': encodeURIComponent(readCode()) },
       body: JSON.stringify(toRequest(text, events)),
       signal: AbortSignal.timeout(70000), // the server makes up to two 30-second requests
     });
@@ -77,6 +78,7 @@ export async function sortChat(text, events) {
   } catch (error) {
     console.warn('Sorting on the server failed:', error);
   }
+  if (response?.status === 401) throw Object.assign(new Error((await response.json()).detail), { needsCode: true });
   if (response?.status === 413) throw new Error((await response.json()).detail);
   return {
     ...keywordSort(text, events),
