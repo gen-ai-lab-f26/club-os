@@ -1,5 +1,5 @@
 // The side panel: paste a chat, review how it was sorted, or read the chat behind a quote.
-import { state, findDecision, readProof } from './state.js';
+import { state, findDecision, isOpen, readProof } from './state.js';
 import { SORTER_LABEL } from './api.js';
 import { esc, STATUS } from './format.js';
 
@@ -43,6 +43,8 @@ function previewText(rows) {
       if (u.conflict) return `Messages disagree on ${u.task}. Asked, with both quotes`;
       if (u.decision) return `A new call for you, ${u.decision.title}`;
       if (u.status === 'needs_you') return `Adds context to your ${u.task} call`;
+      const task = state.events.find((e) => e.id === row.to)?.tasks.find((t) => t.id === u.taskId);
+      if (task && isOpen(task)) return `${u.status === 'asked' || u.status === 'not_started' ? 'Adds context to' : 'May settle'} your ${u.task} call`;
       return `${u.task} is now ${STATUS[u.status].label.toLowerCase()}${u.detail ? `, ${u.detail.replace(/[.。]$/, '')}` : ''}`;
     });
   });
@@ -67,7 +69,7 @@ function reviewHtml() {
 
   return `${header('Check before it\'s filed')}<div class="sb"><div><h2>${kept} of ${messages.length} messages are about your threads</h2>
     <p class="muted">Wrong thread? Move it. Nothing changes until you apply.</p></div>${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ''}${groups}${suggestions}
-    ${skipped ? `<details class="skip"><summary>Skipped<span>${skipped} message${skipped === 1 ? '' : 's'} of small talk. Show</span></summary>${list((r) => r.to === 'skip')}</details>` : ''}
+    ${skipped ? `<details class="skip"><summary>Skipped<span>${skipped} message${skipped === 1 ? '' : 's'} of small talk or old news. Show</span></summary>${list((r) => r.to === 'skip')}</details>` : ''}
     <div class="actions"><button class="primary" data-apply>Apply to my threads</button><button class="ghost" data-back>Back</button></div></div>`;
 }
 

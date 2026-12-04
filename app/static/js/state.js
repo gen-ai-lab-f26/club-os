@@ -94,19 +94,29 @@ export function setStatusByHand(task, status) {
 
 // ---------- decisions ----------
 
-export function decide(id) {
+function close(id, chosen, { status, detail, proof = null }) {
   const decision = findDecision(id);
   const { task } = placeOf(id);
-  const option = decision.options[state.picks[id]];
-  // Copying a reply doesn't mean anyone has agreed yet, so the default is asked.
-  const result = option.result || { status: 'asked', detail: 'You chose: ' + option.label };
-  decision.chosen = state.picks[id];
+  decision.chosen = chosen;
   decision.before = { detail: task.detail, added: task.added, history: copy(task.history || []) };
-  setStatus(task, result.status, null);
-  task.detail = result.detail;
+  setStatus(task, status, proof);
+  task.detail = detail;
   task.added = '';
   state.lastDecided = id;
   state.open = openDecisions()[0]?.id ?? null;
+}
+
+// The president agrees that the chat already settled it, so the chat's quotes are the proof.
+export function acceptSettled(id) {
+  close(id, 'settled', findDecision(id).settled);
+}
+
+export function decide(id) {
+  const decision = findDecision(id);
+  const option = decision.options[state.picks[id]];
+  // Copying a reply doesn't mean anyone has agreed yet, so the default is asked.
+  const result = option.result || { status: 'asked', detail: 'You chose: ' + option.label };
+  close(id, state.picks[id], result);
 }
 
 // Used by both Undo and Reopen.
@@ -167,8 +177,13 @@ function applyUpdate(event, update, messages, chat) {
 
   if (isOpen(task)) {
     // Only the president closes a decision. The chat just adds to it, so keep the original detail.
-    findDecision(task.decision).proof.push(...proof);
+    const decision = findDecision(task.decision);
+    decision.proof.push(...proof);
     task.added = update.detail || task.added;
+    // If the chat says it's settled, offer that. If a later chat reopens it, take the offer back.
+    const settles = update.status === 'confirmed' || update.status === 'done';
+    decision.settled = settles ? { status: update.status, detail: update.detail || clip(messages[0].text), proof } : null;
+    if (settles) return { settled: decision.id };
   } else if (update.decision) {
     const decision = {
       due: 'New', to: messages[0].who || 'them', stakes: `Raised in ${state.source}.`,
@@ -210,6 +225,7 @@ export function applyReview() {
 
   const touched = new Set();
   let newDecision = null;
+  let settled = null;
   const touch = (event) => {
     touched.add(event.id);
     delete event.staleSince;
@@ -227,6 +243,7 @@ export function applyReview() {
       const changed = applyUpdate(event, update, quoted, chat);
       if (changed) touch(event);
       if (changed?.decision) newDecision = changed.decision;
+      if (changed?.settled) settled = changed.settled;
     }
   }
   for (const row of rows.filter((r) => r.to !== 'skip' && !r.updates.some((u) => u.task))) {
@@ -237,8 +254,9 @@ export function applyReview() {
   state.pastes += 1;
   state.review = null;
   state.text = '';
-  if (newDecision) state.open = newDecision;
-  state.flash = newDecision;
-  state.view = newDecision ? 'decisions' : 'events';
+  const show = newDecision || settled;
+  if (show) state.open = show;
+  state.flash = show;
+  state.view = show ? 'decisions' : 'events';
   return { touched: [...touched], newDecision };
 }

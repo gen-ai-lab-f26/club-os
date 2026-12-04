@@ -96,6 +96,7 @@ class ModelUpdate(BaseModel):
     task_id: str
     task_name: Optional[str] = None
     status: Status
+    is_news: bool = True
     conflict: bool = False
     detail: str = ""
     quotes: List[Quote] = Field(min_length=1)
@@ -123,7 +124,8 @@ Return ONLY a JSON object:
    "detail": what is true now, in English, at most 10 words,
    "quotes": [{"n": message number, "text": the words copied exactly from that message}],
    "decision": null, or {"title": at most 9 words, "why": one short sentence,
-      "options": [2 or 3 of {"label": short, "consequence": short, "draft": short casual reply}]}
+      "options": [2 or 3 of {"label": short, "consequence": short, "draft": short casual reply}]},
+   "is_news": false if this only repeats what the events list already says about the task, else true
  }],
  "new_events": [{"name": 2-3 words, "task_name": short name for the first task,
    "detail": at most 10 words, "quotes": [same shape as above]}]}
@@ -433,15 +435,22 @@ def clean_updates(raw_updates, events):
 
 
 def check_against_chat(raw_updates, raw_events, messages, events):
-    """Keep only what the chat proves. Returns (updates, new events, how many were dropped)."""
+    """Keep only what the chat proves and the board doesn't already say.
+
+    Returns (updates, new events, how many failed a check). Old news isn't a failure.
+    """
     def sources(quotes):
         found = [find_quote(q, messages) for q in quotes]
         if not all(found):
             return None  # one made-up quote is enough to distrust the whole update
         return [m for m in messages if m in found]
 
-    updates, new_events = [], []
+    updates, new_events, old_news = [], [], 0
     for event, task, name, raw in clean_updates(raw_updates, events):
+        # Only trust "not news" when the status agrees, so a real change can't get lost.
+        if task and not raw.is_news and not raw.conflict and raw.status == task.status:
+            old_news += 1
+            continue
         found = sources(raw.quotes)
         if not found:
             continue
@@ -456,7 +465,7 @@ def check_against_chat(raw_updates, raw_events, messages, events):
         found = sources(raw.quotes)
         if found:
             new_events.append(make_new_event(raw.name, raw.task_name, raw.detail, found))
-    dropped = len(raw_updates) + len(raw_events) - len(updates) - len(new_events)
+    dropped = len(raw_updates) + len(raw_events) - len(updates) - len(new_events) - old_news
     return updates, new_events, dropped
 
 

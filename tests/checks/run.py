@@ -1,10 +1,11 @@
-"""Run the five checks from TEST_LOG.md: Docket against a plain prompt to the same model.
+"""Run the checks from TEST_LOG.md: Docket against a plain prompt to the same model.
 
 .venv/bin/python tests/checks/run.py     needs a key in .env, costs less than a cent
 
 Every chat is made up. The pass criteria below were written before the first run. Docket is
 scored by this file. The plain prompt answers in free text, so a person reads it and scores it
-against the same criteria. Everything both sides said is saved in results.json.
+against the same criteria. Everything both sides said is saved in results-1.json, results-2.json
+and so on, one file per run.
 """
 import asyncio
 import json
@@ -16,8 +17,9 @@ from pathlib import Path
 import httpx
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent.parent))
+sys.path[:0] = [str(HERE.parent.parent), str(HERE)]
 import app  # noqa: E402
+import page  # noqa: E402
 
 DATA = json.loads((app.STATIC / "data.json").read_text(encoding="utf-8"))
 EVENTS = [app.Event(id=e["id"], name=e["name"], date=e["date"], keywords=e["keywords"], tasks=[
@@ -31,6 +33,12 @@ PLAIN_PROMPT = """I'm the president of a student club. Here's where our events s
 
 Here's our group chat. Tell me what changed for each event, what's confirmed, and what needs a
 decision from me. Draft replies where I need one.
+
+{chat}"""
+
+# Check 6 only: a fresh AI chat on day 2, with no memory of day 1 and no list of events.
+FRESH_PROMPT = """I'm the president of a student club. Here's today's group chat. Tell me what changed for
+each event, what's confirmed, and what needs a decision from me. Draft replies where I need one.
 
 {chat}"""
 
@@ -104,7 +112,7 @@ CHECKS = [
 ]
 
 
-def plain(chat):
+def plain(chat, prompt=PLAIN_PROMPT):
     """The same model and settings as Docket, with no format rules and no checks."""
     events = "\n".join("{} ({})\n{}".format(e.name, e.date, "\n".join(
         "- {}: {}. {}".format(t.name, t.status, t.detail) for t in e.tasks)) for e in EVENTS)
@@ -112,7 +120,7 @@ def plain(chat):
     response = httpx.post(app.API_URL, timeout=120, headers={
         "Authorization": "Bearer " + app.setting("OPENROUTER_API_KEY")}, json={
         "model": app.setting("OPENROUTER_MODEL") or app.DEFAULT_MODEL,
-        "messages": [{"role": "user", "content": PLAIN_PROMPT.format(events=events, chat=chat)}],
+        "messages": [{"role": "user", "content": prompt.format(events=events, chat=chat)}],
         "temperature": 0, "max_tokens": 8000, "reasoning": {"enabled": False},
         "provider": {"data_collection": "deny"}})
     if response.status_code != 200:
@@ -122,6 +130,53 @@ def plain(chat):
             "seconds": round(time.monotonic() - started, 1)}
 
 
+def sort(chat, events):
+    """One Docket run, and its line from the run log."""
+    response = asyncio.run(app.sort_chat(chat, events))
+    if response["source"] != "ai":
+        sys.exit("Docket fell back to keywords: " + response["notice"])
+    return response, json.loads(app.RUN_LOG.read_text(encoding="utf-8").splitlines()[-1])
+
+
+def show(title, scores):
+    print("\n=== {}: Docket {}/{}".format(title, sum(scores.values()), len(scores)))
+    for name, passed in scores.items():
+        print("  {}  {}".format("PASS" if passed else "FAIL", name))
+
+
+def memory_check():
+    """Day 1, then day 2, on the same board. Day 2 changes the flyer and the judges. The rest is old news."""
+    day1, day2 = [(HERE / "6-day-{}.txt".format(n)).read_text(encoding="utf-8") for n in (1, 2)]
+    first, run1 = sort(day1, EVENTS)
+    # Day 2 starts from the board the page has after day 1.
+    events = [app.Event(**e) for e in page.replay([first])["request"]["events"]]
+    second, run2 = sort(day2, events)
+    step = page.replay([first, second])["steps"][1]
+    before, after = step["before"], step["after"]
+    changed = sorted(t for t in after if after[t] != before.get(t))
+    extra = [t for t in changed if t not in ("mixer-flyer", "case-judges")]
+    scores = {
+        "Flyer goes to Done": after["mixer-flyer"]["status"] == "Done",
+        "Judges are no longer all confirmed": after["case-judges"]["status"] in ("Asked", "Not started", "Needs you"),
+        "Nothing else on the board changes": not extra,
+    }
+    title = "Memory across days"
+    show(title, scores)
+    for task in extra:
+        print("        also changed:", before.get(task), "->", after[task])
+    base = plain(day2, FRESH_PROMPT)
+    text = page.visible_text(step["review"])
+    base["words"], words = page.count_words(base["answer"]), page.count_words(text)
+    print("  words to read: Docket {}, plain prompt {}".format(words, base["words"]))
+    return {"check": "6-memory", "title": title, "messages": [len(first["messages"]), len(second["messages"])],
+            "docket": {"scores": scores, "cost_usd": run2["cost_usd"], "seconds": run2["seconds"],
+                       "day_1_cost_usd": run1["cost_usd"], "words": words, "review_screen": text,
+                       "changed": {t: [before.get(t), after[t]] for t in changed},
+                       "day_1_updates": first["updates"], "updates": second["updates"],
+                       "new_events": second["new_events"], "notice": second["notice"]},
+            "plain": base}
+
+
 def main():
     if not app.setting("OPENROUTER_API_KEY"):
         sys.exit("Add OPENROUTER_API_KEY to .env first.")
@@ -129,22 +184,22 @@ def main():
              "model": app.setting("OPENROUTER_MODEL") or app.DEFAULT_MODEL, "checks": []}
     for key, title, file, criteria in CHECKS:
         chat = (HERE / file).read_text(encoding="utf-8") if file else DATA["sample"]["text"]
-        response = asyncio.run(app.sort_chat(chat, EVENTS))
-        if response["source"] != "ai":
-            sys.exit("Docket fell back to keywords: " + response["notice"])
-        run = json.loads(app.RUN_LOG.read_text(encoding="utf-8").splitlines()[-1])
+        response, run = sort(chat, EVENTS)
         scores = {name: bool(test(Result(response))) for name, test in criteria}
         base = plain(chat)
-        print("\n=== {}: Docket {}/{}".format(title, sum(scores.values()), len(scores)))
-        for name, passed in scores.items():
-            print("  {}  {}".format("PASS" if passed else "FAIL", name))
+        show(title, scores)
+        # Not part of the score: open decisions the page now says the chat may have settled.
+        offers = page.replay([response])["steps"][0]["offers"]
         saved["checks"].append({
             "check": key, "title": title, "messages": len(response["messages"]),
             "docket": {"scores": scores, "cost_usd": run["cost_usd"], "seconds": run["seconds"],
-                       "requests": run["requests"], "notice": response["notice"], "updates": response["updates"],
+                       "requests": run["requests"], "offers": offers, "notice": response["notice"], "updates": response["updates"],
                        "new_events": response["new_events"], "skipped": sorted(Result(response).skipped)},
             "plain": base})
-    (HERE / "results.json").write_text(json.dumps(saved, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    saved["checks"].append(memory_check())
+    # Never overwrite an earlier run.
+    number = len(list(HERE.glob("results-*.json"))) + 1
+    (HERE / "results-{}.json".format(number)).write_text(json.dumps(saved, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

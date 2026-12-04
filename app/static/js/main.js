@@ -137,6 +137,11 @@ const clicks = {
   toggle(value) { state.open = state.open === value ? null : value; render(); },
   option(value) { const [id, i] = value.split(':'); pick(id, Number(i)); },
   decide,
+  accept(value) {
+    store.acceptSettled(value);
+    render();
+    toast('Marked from the chat.', true);
+  },
   undo,
   reopen(value) { store.reopen(value); showDecision(value); },
   goto: showDecision,

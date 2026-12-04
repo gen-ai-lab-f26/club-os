@@ -182,6 +182,13 @@ class ModelChecks(Offline):
         result = self.sort_with(answer(venue(), venue(), venue(task_id="new", task_name="venue")))
         self.assertEqual(len(result["updates"]), 1)
 
+    def test_old_news_is_skipped_but_a_changed_status_is_kept(self):
+        teams = venue(event_id="case", task_id="case-teams", is_news=False, detail="Still 5 teams.")
+        result = self.sort_with(answer(teams))
+        self.assertEqual((result["updates"], result["notice"]), ([], None))
+        self.assertIn(7, skipped(result))
+        self.assertEqual(len(self.sort_with(answer(dict(teams, status="Asked")))["updates"]), 1)
+
     def test_needs_you_must_have_a_decision(self):
         bare = venue(task_id="new", task_name="Cost split", status="Needs you")
         result = self.sort_with(answer(bare), answer(dict(bare, decision=DECISION)))

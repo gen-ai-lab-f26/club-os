@@ -1,6 +1,6 @@
 // The Decisions screen: each call with its quotes, options and drafted reply.
 import { state, openDecisions, placeOf, readProof } from './state.js';
-import { esc } from './format.js';
+import { esc, STATUS } from './format.js';
 
 function quoteHtml(decision, proof, i) {
   const { chat, message } = readProof(proof);
@@ -24,17 +24,30 @@ function replyHtml(decision) {
     <button class="ghost" data-toggle="${id}">Later</button></div>`;
 }
 
+const SETTLED = 'The chat may have settled this';
+
+function settledHtml({ id, settled }) {
+  if (!settled) return '';
+  const quotes = settled.proof.map((proof) => {
+    const { message } = readProof(proof);
+    return `<q>${esc(message.text)}</q> ${esc([message.who, message.time].filter(Boolean).join(', '))}`;
+  }).join('<br>');
+  return `<div class="settled"><b>${SETTLED}</b><span>${esc(settled.detail)}</span><span class="small">${quotes}</span>
+    <button class="primary" data-accept="${esc(id)}">Mark ${STATUS[settled.status].label.toLowerCase()}</button></div>`;
+}
+
 function decisionHtml(decision) {
   const open = state.open === decision.id;
   const id = esc(decision.id);
   const body = open ? `<div class="db">
     <div class="why"><b>${esc(decision.why)}</b><span>${esc(decision.stakes)}</span></div>
+    ${settledHtml(decision)}
     <div>${decision.proof.map((proof, i) => quoteHtml(decision, proof, i)).join('')}</div>
     <div class="opts" role="radiogroup" aria-label="Your call">${decision.options.map((o, i) => optionHtml(decision, o, i)).join('')}</div>
     ${replyHtml(decision)}</div>` : '';
   return `<article class="dec${open ? ' open' : ''}${state.flash === decision.id ? ' flash' : ''}" id="decision-${id}">
     <button class="dh" data-toggle="${id}" aria-expanded="${open}"><span class="tag">${esc(placeOf(decision.id).event.name)}</span>
-    <span class="due">${esc(decision.due)}</span><span class="dt">${esc(decision.title)}</span><span class="one">${esc(decision.why)}</span></button>${body}</article>`;
+    <span class="due">${esc(decision.due)}</span><span class="dt">${esc(decision.title)}</span><span class="one">${decision.settled ? `${SETTLED}.` : esc(decision.why)}</span></button>${body}</article>`;
 }
 
 export function decisionsHtml() {
