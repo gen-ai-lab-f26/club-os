@@ -1,6 +1,7 @@
 // Every "smart" call goes through this file. The rest of the app doesn't know how sorting works.
 import { keywordSort } from './keyword-sorter.js';
 import { STATUS } from './format.js';
+import { fullDetail } from './state.js';
 
 export const SORTER_LABEL = 'Sorted by AI through OpenRouter';
 
@@ -15,7 +16,7 @@ function toRequest(text, events) {
       name: event.name,
       date: event.date || null,
       keywords: event.keywords || [],
-      tasks: event.tasks.map((t) => ({ id: t.id, name: t.task, status: STATUS[t.status].label, detail: t.detail || '' })),
+      tasks: event.tasks.map((t) => ({ id: t.id, name: t.task, status: STATUS[t.status].label, detail: fullDetail(t) })),
     })),
   };
 }

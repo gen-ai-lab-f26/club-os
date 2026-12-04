@@ -48,6 +48,12 @@ export function placeOf(decisionId) {
 export const isOpen = (task) => Boolean(task.decision) && findDecision(task.decision).chosen === undefined;
 export const openDecisions = () => state.decisions.filter((d) => d.chosen === undefined && placeOf(d.id));
 
+// A task's detail, plus the latest thing a chat added to its open decision.
+export function fullDetail({ detail, added }) {
+  if (!detail || !added) return detail || added || '';
+  return `${detail}${/[.!?。！？]$/.test(detail) ? '' : '.'} ${added}`;
+}
+
 // Where a quote came from: the message plus its chat.
 export function readProof(proof) {
   const chat = state.chats[proof.chat];
@@ -95,9 +101,10 @@ export function decide(id) {
   // Copying a reply doesn't mean anyone has agreed yet, so the default is asked.
   const result = option.result || { status: 'asked', detail: 'You chose: ' + option.label };
   decision.chosen = state.picks[id];
-  decision.before = { detail: task.detail, history: copy(task.history || []) };
+  decision.before = { detail: task.detail, added: task.added, history: copy(task.history || []) };
   setStatus(task, result.status, null);
   task.detail = result.detail;
+  task.added = '';
   state.lastDecided = id;
   state.open = openDecisions()[0]?.id ?? null;
 }
@@ -108,6 +115,7 @@ export function reopen(id) {
   const { task } = placeOf(id);
   task.status = 'needs_you';
   task.detail = decision.before.detail;
+  task.added = decision.before.added;
   task.history = decision.before.history;
   delete decision.chosen;
   delete decision.before;
@@ -158,9 +166,9 @@ function applyUpdate(event, update, messages, chat) {
   task.fromChat = true;
 
   if (isOpen(task)) {
-    // Only the president closes a decision. The chat just adds to it.
+    // Only the president closes a decision. The chat just adds to it, so keep the original detail.
     findDecision(task.decision).proof.push(...proof);
-    task.detail = update.detail || task.detail;
+    task.added = update.detail || task.added;
   } else if (update.decision) {
     const decision = {
       due: 'New', to: messages[0].who || 'them', stakes: `Raised in ${state.source}.`,

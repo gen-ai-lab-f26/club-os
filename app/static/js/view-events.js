@@ -1,5 +1,5 @@
 // The Events screen: a card per event, with its tasks and the status menu.
-import { state, isOpen, readProof } from './state.js';
+import { state, isOpen, fullDetail, readProof } from './state.js';
 import { esc, clip, dateLabel, daysLeft, todayIso, STATUS, MENU_STATUSES } from './format.js';
 
 // Newest first, so the top entry explains the current status.
@@ -32,7 +32,7 @@ function taskHtml(event, task, i) {
   return `<li class="ci ${cls}"><button class="box ${cls}" data-menu="${key}" aria-haspopup="menu" aria-expanded="${menuOpen}"
     aria-label="${esc(task.task)}, ${label}. Change status"${waiting ? ' disabled' : ''}>${mark}</button>
     <span><b>${esc(task.task)}</b>${task.fromChat ? '<span class="chg">from chat</span>' : ''}
-    <span class="d"><span class="stw ${cls}">${label}</span>${task.detail ? ' · ' + esc(task.detail) : ''}</span></span>${right}${menuOpen ? menuHtml(task, key) : ''}</li>`;
+    <span class="d"><span class="stw ${cls}">${label}</span>${fullDetail(task) ? ' · ' + esc(fullDetail(task)) : ''}</span></span>${right}${menuOpen ? menuHtml(task, key) : ''}</li>`;
 }
 
 function pillHtml(event) {

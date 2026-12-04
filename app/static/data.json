@@ -442,7 +442,7 @@
       "event": "gm",
       "task": "Room",
       "status": "needs_you",
-      "detail": "KMC backup found, $180. Co-host is asking too.",
+      "detail": "Co-host is asking too.",
       "change": "Adds context to your room call"
     },
     {
