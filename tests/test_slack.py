@@ -103,6 +103,22 @@ class Reading(unittest.TestCase):
         self.assertEqual([(m["who"], m["text"]) for m in app.parse_chat(fake.pull()["text"])],
                          [("Lin", "new"), ("Lin", "which room?"), ("Amy", "405")])
 
+    def test_the_window_can_be_longer_than_a_day(self):
+        now = int(time.time())
+        fake = FakeSlack([(now - 169 * 3600, "events", "Lin", "too old"), (now - 100 * 3600, "events", "Lin", "days ago")])
+        for value, expected in (("", []), ("168", ["days ago"])):
+            settings = {"SLACK_BOT_TOKEN": TOKEN, "SLACK_WINDOW_HOURS": value}
+            with fake.connect(), mock.patch.object(app, "setting", lambda name: settings.get(name, "")):
+                answer = client.post("/api/slack", json={}).json()
+            self.assertEqual([m["who"] + ": " + m["text"] for m in app.parse_chat(answer["text"])],
+                             ["Lin: " + text for text in expected])
+
+    def test_a_bad_window_is_explained(self):
+        self.assertEqual((slack.window(""), slack.window("1"), slack.window("168")), (24, 1, 168))
+        for value in ("0", "169", "-5", "a week", "1.5"):
+            with self.assertRaisesRegex(slack.SlackFailed, "SLACK_WINDOW_HOURS"):
+                slack.window(value)
+
     def test_a_quiet_day_is_not_a_problem(self):
         result = FakeSlack([(1, "events", "Lin", "old")]).pull()
         self.assertEqual((result["text"], result["count"], result["channels"]), ("", 0, ["events"]))

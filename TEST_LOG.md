@@ -179,6 +179,7 @@ There were no false flags in the 21 right long-chat sorts, or in 50 other sorts 
 | 2026-12-04 | Same command, after dates, deadlines, questions and the quick note | First run 73 of 74. One live test failed because the AI took over 30 seconds, and Docket used its keyword rules. Second run 74 of 74. |
 | 2026-12-04 | Same command, after the fix for a second Slack pull | 75 passed, including 6 live tests |
 | 2026-12-04 | Same command, after automatic Slack, the wrong-room check and the cleaner screens | 91 passed, including 6 live tests |
+| 2026-12-04 | Same tests, after adding `SLACK_WINDOW_HOURS`, with some live tests turned off | 93 run: 89 passed, 4 live tests skipped |
 
 **Saving the board, 2026-12-03.** The tests in [`tests/test_saving.py`](./tests/test_saving.py) run the page's real code in macOS's JavaScript engine, not in a browser. Each refresh is a new process that starts with only what was saved.
 
@@ -186,6 +187,8 @@ There were no false flags in the 21 right long-chat sorts, or in 50 other sorts 
 - **Empty board after Start over, live model, one run:** the board saved, but the sorting was poor. Day 1 gave only the gala. Day 2 put the mixer's flyer in an event of its own, and marked a flyer that was already posted as Not started. This is how a tester with their own club would start. **Fixed in the third version,** see section 2.
 
 **Slack button, 2026-12-04.** Tested against a made-up Slack in [`tests/test_slack.py`](./tests/test_slack.py), and against a real test workspace with the made-up messages. The real pull read 17 messages, all from #events, because Docket wasn't invited to #outreach or #marketing. The review screen now says which channels it can't read. The tests check that it only calls Slack's six read methods, and that the token stays out of logs and answers.
+
+**Longer Slack window, 2026-12-04.** With `SLACK_WINDOW_HOURS=168`, the running app read all 36 made-up messages from the test workspace, with no duplicates. We only read them and didn't sort them.
 
 We also sorted the 36 made-up messages in [`messages.txt`](./tests/slack_sample/messages.txt) 10 times with the real model, starting from the sample board. These answers weren't saved.
 
