@@ -32,7 +32,7 @@ Start with presidents of NYU student clubs that run on WeChat. Ask each early te
 ## 8. Not building (yet)
 - Automatic posting or messaging
 - Automatic import from WeChat or email
-- Slack for real clubs. For now Docket reads only a test workspace with made-up messages. It reads the last 24 hours when the page opens, at most once an hour, and changes nothing until the president applies it
+- Slack for real clubs. For now Docket reads only a test workspace with made-up messages. It reads the last 24 hours by default when the page opens, at most once an hour, and changes nothing until the president applies it
 - Reading screenshots
 - Room reservations or reimbursement processing
 - Accounts or a board shared with the e-board

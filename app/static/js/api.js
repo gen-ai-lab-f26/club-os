@@ -69,7 +69,7 @@ export async function slackReady() {
   }
 }
 
-// The last 24 hours of Slack: { text, links, channels, missing }. The text looks like a pasted chat.
+// Recent Slack messages: { text, links, channels, missing }. The text looks like a pasted chat.
 // Only reads, never posts.
 export async function pullSlack() {
   let response;

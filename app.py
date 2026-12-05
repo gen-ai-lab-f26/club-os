@@ -731,12 +731,12 @@ async def api_slack_ready():
 
 @app.post("/api/slack")
 async def api_slack(request: Request):
-    """Read the last day from Slack as text. The page then sorts it like any pasted chat."""
+    """Read recent Slack messages as text. The page then sorts it like any pasted chat."""
     require_json(request)
     if not slack_token():
         raise HTTPException(404, "Slack isn't set up.")
     try:
-        return await slack.pull(slack_token())
+        return await slack.pull(slack_token(), slack.window(setting("SLACK_WINDOW_HOURS")))
     except slack.SlackFailed as error:
         raise HTTPException(502, str(error))
 

@@ -1,4 +1,4 @@
-"""Reads the last day of messages from Slack. It can't post: call() refuses anything but READ_ONLY.
+"""Reads recent messages from Slack, the last 24 hours unless SLACK_WINDOW_HOURS says otherwise. It can't post: call() refuses anything but READ_ONLY.
 
 It only sees public channels the bot was invited to. The token is sent to Slack in a header and
 never appears in an error, a log or an answer to the page.
@@ -14,6 +14,7 @@ import httpx
 API = "https://slack.com/api/"
 READ_ONLY = {"auth.test", "conversations.list", "users.conversations", "conversations.history", "conversations.replies", "users.info"}
 HOURS = 24
+MAX_HOURS = 168  # a week. Lines only show a weekday, so older messages would get the wrong date
 TIMEOUT = 30  # seconds, for the whole pull
 # Messages people write. Slack also lists joins, renamed channels and so on as messages.
 WRITTEN = {None, "bot_message", "file_share", "me_message", "thread_broadcast"}
@@ -92,7 +93,16 @@ def link_to(home, m):
     return link
 
 
-async def pull(token):
+def window(value):
+    """SLACK_WINDOW_HOURS as a number. Empty means 24."""
+    if not value:
+        return HOURS
+    if not re.fullmatch(r"[0-9]{1,3}", value) or not 1 <= int(value) <= MAX_HOURS:
+        raise SlackFailed("SLACK_WINDOW_HOURS in .env should be a whole number from 1 to {}.".format(MAX_HOURS))
+    return int(value)
+
+
+async def pull(token, hours=HOURS):
     """Return the messages as text that looks like a pasted chat, with a link to each one.
 
     "missing" lists the public channels Docket can't read because nobody invited it.
@@ -100,13 +110,13 @@ async def pull(token):
     if not token.startswith("xoxb-"):
         raise SlackFailed("SLACK_BOT_TOKEN should be the Bot User OAuth Token, which starts with xoxb-.")
     try:
-        return await asyncio.wait_for(read_everything(token), TIMEOUT)
+        return await asyncio.wait_for(read_everything(token, hours), TIMEOUT)
     except asyncio.TimeoutError:
         raise SlackFailed("Slack took longer than {} seconds. Try again.".format(TIMEOUT)) from None
 
 
-async def read_everything(token):
-    oldest = "{:.6f}".format(time.time() - HOURS * 3600)
+async def read_everything(token, hours):
+    oldest = "{:.6f}".format(time.time() - hours * 3600)
     async with httpx.AsyncClient(timeout=TIMEOUT, headers={"Authorization": "Bearer " + token}) as client:
         channels = [c for c in await call_all(client, "users.conversations", "channels",
                                               types="public_channel", exclude_archived="true")
