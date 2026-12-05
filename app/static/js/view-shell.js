@@ -3,11 +3,11 @@ import { state, boardToday, findProject } from './board.js';
 import { byDate } from './rank.js';
 import { esc, clockOf, longDate, whenLabel } from './format.js';
 
-const navItem = (page, label, dot = '') => `<button class="nav${state.page === page ? ' on' : ''}" data-go="${esc(page)}"${state.page === page ? ' aria-current="page"' : ''}>${dot}<span>${esc(label)}</span></button>`;
+const navItem = (page, label, dot = '', extra = '') => `<button class="nav${state.page === page ? ' on' : ''}${extra}" data-go="${esc(page)}"${state.page === page ? ' aria-current="page"' : ''}>${dot}<span>${esc(label)}</span></button>`;
 
 function projectItems(type) {
   return byDate(state.projects.filter((p) => (p.type === 'event') === (type === 'event')))
-    .map((p) => navItem('project:' + p.id, p.short || p.name, `<i class="dot" style="background:${esc(p.color)}"></i>`))
+    .map((p) => navItem('project:' + p.id, p.short || p.name, `<i class="dot" style="background:${esc(p.color)}"></i>`, state.flash === p.id ? ' newitem' : ''))
     .join('');
 }
 

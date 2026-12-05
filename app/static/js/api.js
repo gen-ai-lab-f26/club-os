@@ -120,3 +120,27 @@ export async function sortChat(text, events, now) {
     notice: 'Docket\'s server couldn\'t sort this, so this used keyword rules instead. Check it carefully.',
   };
 }
+
+/**
+ * Break a new project into steps. Resolves to { type, steps, source, notice }, where source is
+ * "ai" or "template". The server checks every step's source and falls back to a template itself,
+ * so this only rejects when the server can't be reached or refuses.
+ */
+export async function breakDown({ name, note, when, rules, past, now }) {
+  let response;
+  let body;
+  try {
+    response = await fetch('/api/breakdown', {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify({ name, note, when, rules, past, now }),
+      signal: AbortSignal.timeout(70000), // the server makes up to two 30-second requests
+    });
+    body = await response.json();
+  } catch {
+    throw new Error('Docket\'s server couldn\'t be reached. Try again, or add the steps yourself.');
+  }
+  if (response.status === 401) throw Object.assign(new Error(`${body.detail} Add it in Settings.`), { needsCode: true });
+  if (!response.ok) throw new Error(typeof body.detail === 'string' ? body.detail : 'That didn\'t work. Try again, or add the steps yourself.');
+  return body;
+}

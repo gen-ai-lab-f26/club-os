@@ -18,9 +18,12 @@
     { "id": "r-recap", "text": "Judges and participants get photos and the recap within a week.", "source": "Case comp, Oct" }
   ],
   "past": [
-    { "id": "p-kickoff", "name": "Fall kickoff", "when": "Nov" },
-    { "id": "p-casecomp", "name": "Case comp", "when": "Oct" },
-    { "id": "p-fallgm", "name": "Fall GM", "when": "Sep" }
+    { "id": "p-kickoff", "name": "Fall kickoff", "when": "Nov",
+      "notes": "The room went up publicly 10 minutes before the start. Food details never reached marketing, so the post was wrong." },
+    { "id": "p-casecomp", "name": "Case comp", "when": "Oct",
+      "notes": "Photos ended up scattered across people's phones. The recap video ran two weeks late." },
+    { "id": "p-fallgm", "name": "Fall GM", "when": "Sep",
+      "notes": "The first-choice room was full, so the room was only booked the week before." }
   ],
   "projects": [
     {

@@ -13,6 +13,7 @@ import sys
 import time
 import unicodedata
 from datetime import date, datetime, timezone
+from datetime import date as Day  # for fields named `date`, which would hide the type
 from pathlib import Path
 from typing import Any, List, Literal, Optional
 from urllib.parse import unquote
@@ -25,6 +26,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+import breakdown
 import misfiled
 import slack
 import when
@@ -71,6 +73,34 @@ class Event(BaseModel):
     date: Optional[str] = None
     tasks: List[Task]
     keywords: List[str] = []  # only used by the keyword rules
+
+
+class Rule(BaseModel):
+    id: str = Field(min_length=1, max_length=80)
+    text: str = Field(min_length=1, max_length=500)
+    source: str = Field("", max_length=200)
+
+
+class PastProject(BaseModel):
+    id: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=200)
+    when: str = Field("", max_length=40)
+    notes: str = Field("", max_length=1000)
+
+
+class When(BaseModel):
+    kind: Literal["deadline", "range", "asap"]
+    date: Optional[Day] = None
+    end: Optional[Day] = None
+
+
+class BreakdownRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    note: str = Field("", max_length=2000)
+    when: When
+    rules: List[Rule] = Field([], max_length=200)
+    past: List[PastProject] = Field([], max_length=100)
+    now: Optional[date] = None  # the president's today
 
 
 class SortRequest(BaseModel):
@@ -685,6 +715,75 @@ async def sort_chat(text, events, now=None):
     return result
 
 
+# ---------- breaking a new project into steps ----------
+
+async def ai_breakdown(body, today, run):
+    """Ask the model, retrying once if the answer can't be used. Returns (type, steps, dropped)."""
+    key = setting("OPENROUTER_API_KEY")
+    if not key:
+        raise ModelFailed("There's no OpenRouter key")
+    run["model"] = setting("OPENROUTER_MODEL") or DEFAULT_MODEL
+    prompt = breakdown.build_prompt(body.name, body.note, body.when, body.rules, body.past, today)
+    best = None
+    for attempt in (1, 2):
+        run["requests"] = attempt
+        try:
+            answer = await call_openrouter(prompt, key, run["model"])
+        except ModelFailed:
+            if best:
+                break
+            raise
+        usage = answer.get("usage") or {}
+        run["input_tokens"] += usage.get("prompt_tokens") or 0
+        run["output_tokens"] += usage.get("completion_tokens") or 0
+        run["cost_usd"] = None if run["cost_usd"] is None or usage.get("cost") is None else run["cost_usd"] + usage["cost"]
+        try:
+            content = answer["choices"][0]["message"]["content"] or ""
+        except (KeyError, IndexError, TypeError):
+            content = ""
+        try:
+            kind, raw = breakdown.read_answer(content)
+            steps, problems = breakdown.check_steps(raw, body.rules, body.past, today)
+            if not best or len(steps) > len(best[1]):
+                best = (kind, steps, len(problems))
+            if not problems and len(steps) >= breakdown.MIN_STEPS:
+                break
+            problem = "; ".join(problems[:5]) or "it had fewer than {} steps".format(breakdown.MIN_STEPS)
+        except breakdown.BadAnswer as error:
+            problem = str(error)
+        prompt = prompt + [
+            {"role": "assistant", "content": content or "(empty)"},
+            {"role": "user", "content": "That answer can't be used: {}. Cite only ids from the lists. Send the "
+                                        "whole corrected JSON object and nothing else.".format(problem)}]
+    if not best or len(best[1]) < breakdown.MIN_STEPS:
+        raise ModelFailed("The AI's steps couldn't be checked against your rules and past projects")
+    return best
+
+
+async def break_down(body):
+    today = body.now or date.today()
+    started = time.monotonic()
+    run = {"timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"), "kind": "breakdown", "source": "ai",
+           "model": None, "requests": 0, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0}
+    notice = None
+    try:
+        kind, steps, dropped = await ai_breakdown(body, today, run)
+        kind = kind or ("event" if breakdown.kind_of(body.name, body.note) == "event" else "other")
+        if dropped:
+            notice = "{} suggested step{} cited something that isn't in How we work or past projects, so I left {} out.".format(
+                dropped, "" if dropped == 1 else "s", "it" if dropped == 1 else "them")
+    except ModelFailed as error:
+        run["source"], run["fallback_reason"] = "template", str(error)
+        kind, steps = breakdown.template(body.name, body.note, body.when, today)
+        dropped = 0
+        notice = "I couldn't plan this with your rules just now, so these are the usual steps. Check the dates."
+    run["steps"], run["dropped"] = len(steps), dropped
+    run["seconds"] = round(time.monotonic() - started, 1)
+    log_run(run)
+    return {"type": kind, "steps": [dict(s, due=s["due"].isoformat() if s["due"] else None) for s in steps],
+            "source": run["source"], "notice": notice}
+
+
 # ---------- web server ----------
 
 ONLINE = os.environ.get("RENDER_EXTERNAL_HOSTNAME")  # set by Render, never on your own computer
@@ -749,6 +848,14 @@ async def api_sort(body: SortRequest, request: Request):
     if len(body.text) > MAX_CHAT:
         raise HTTPException(413, "That chat is too long. Paste it in parts of up to {:,} characters.".format(MAX_CHAT))
     return await sort_chat(body.text, body.events, body.now)
+
+
+@app.post("/api/breakdown")
+async def api_breakdown(body: BreakdownRequest, request: Request):
+    require_json(request)
+    if not body.name.strip():
+        raise HTTPException(400, "Give the project a name first.")
+    return await break_down(body)
 
 
 app.mount("/", StaticFiles(directory=STATIC, html=True))

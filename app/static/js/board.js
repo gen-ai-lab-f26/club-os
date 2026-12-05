@@ -33,6 +33,8 @@ export const state = {
   page: 'overview',  // 'overview', 'rules', 'settings' or 'project:<id>'
   picking: null,     // the step whose owner is being picked, as { project, step }
   panel: null,       // the project page's right panel when switched by hand: 'rules' or 'doing'
+  draft: null,       // the New project modal while it's open. See main.js
+  flash: null,       // the project just added, highlighted in the sidebar once
   slackOn: false,    // the server has a Slack token
   slackBusy: false,
   slackError: '',
@@ -43,7 +45,7 @@ export const state = {
 export const currentBoard = () => Object.fromEntries(Object.keys(emptyBoard()).map((key) => [key, state[key]]));
 
 export function useBoard(board) {
-  Object.assign(state, emptyBoard(), copy(board), { picking: null, panel: null, confirmClear: false, undo: null });
+  Object.assign(state, emptyBoard(), copy(board), { picking: null, panel: null, draft: null, confirmClear: false, undo: null });
   if (state.page.startsWith('project:') && !findProject(state.page.slice(8))) state.page = 'overview';
 }
 
@@ -150,9 +152,16 @@ export const planFor = (project) => state.agentPlan.filter((a) => a.project === 
 
 const COLORS = ['#C7B3E0', '#9CC2E6', '#E4C25E', '#E8A98C', '#9CC79A', '#D9B38C'];
 
+// Words that make a project an event when nobody said. breakdown.py has the same list for its
+// templates: change both together.
+const EVENT_WORDS = /\b(social|gm|general meeting|meeting|panel|mixer|night|party|talk|workshop|kickoff|formal|gala|fair|trip|dinner|lunch|event|conference|competition|case comp|hackathon|info session|speaker)\b/i;
+export const guessType = (name, note = '') => (EVENT_WORDS.test(`${name} ${note}`) ? 'event' : 'other');
+
+// Steps come from the New project modal: { title, due, owner, why, source }.
 export function addProject({ name, type = 'other', note = '', when = { kind: 'asap' }, steps = [] }) {
+  const id = 'p' + state.nextId++;
   const project = {
-    id: 'p' + state.nextId++,
+    id,
     name,
     type,
     color: COLORS[state.projects.length % COLORS.length],
@@ -160,9 +169,35 @@ export function addProject({ name, type = 'other', note = '', when = { kind: 'as
     runs: '',
     when,
     line: '',
-    steps,
+    steps: steps.map((s, i) => ({
+      id: `${id}-s${i + 1}`,
+      title: s.title,
+      due: s.due || null,
+      owner: s.owner || '',
+      status: 'not_started',
+      note: '',
+      ...(s.why ? { why: s.why } : {}),
+      ...(s.source ? { source: s.source } : {}),
+    })),
   };
   state.projects.push(project);
+  return project;
+}
+
+// The New project modal's "Add project".
+export function createProject(draft) {
+  remember();
+  const when = draft.when === 'asap' || !draft.d1 ? { kind: 'asap' }
+    : draft.when === 'range' ? { kind: 'range', date: draft.d1, end: draft.d2 || draft.d1 }
+      : { kind: 'deadline', date: draft.d1 };
+  const project = addProject({
+    name: draft.name.trim(),
+    type: draft.type || guessType(draft.name, draft.note),
+    note: draft.note.trim(),
+    when,
+    steps: draft.steps.filter((s) => s.title.trim()).map((s) => ({ ...s, title: s.title.trim() })),
+  });
+  log(project.id, `Added ${project.name}${draft.ai ? ' with steps Docket drafted' : ''}.`);
   return project;
 }
 

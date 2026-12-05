@@ -37,7 +37,7 @@ function tint(step, today) {
 }
 
 function stepHtml(step, today, key) {
-  const note = step.decision && step.decision.chosen === undefined ? step.decision.question : step.note;
+  const note = step.decision && step.decision.chosen === undefined ? step.decision.question : step.note || step.why;
   return `<li class="step${key ? tint(step, today) : ''}">
     <span class="when">${esc(whenText(step, today))}</span>
     <div><p class="ttl"><b>${esc(step.title)}</b>${chips(step, today)}</p>

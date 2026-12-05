@@ -47,7 +47,9 @@ const STATUS_HTML = {
 };
 
 function rowHtml(project, today) {
-  const line = [project.type === 'event' ? whenLabel(project.when) : '', project.line].filter(Boolean).join(' · ');
+  const next = project.steps.find((s) => s.status !== 'done' && s.status !== 'confirmed' && !s.missed);
+  const calm = project.line || (next ? `Next: ${next.title}` : project.steps.length ? 'All steps done' : 'No steps yet');
+  const line = [project.type === 'event' ? whenLabel(project.when) : '', calm].filter(Boolean).join(' · ');
   return `<button class="row" data-go="project:${esc(project.id)}">
     <i class="dot" style="background:${esc(project.color)}"></i>
     <span class="nm">${esc(project.short || project.name)}</span>

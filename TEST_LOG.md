@@ -181,6 +181,7 @@ There were no false flags in the 21 right long-chat sorts, or in 50 other sorts 
 | 2026-12-04 | Same command, after automatic Slack, the wrong-room check and the cleaner screens | 91 passed, including 6 live tests |
 | 2026-12-04 | Same tests, after adding `SLACK_WINDOW_HOURS`, with some live tests turned off | 93 run: 89 passed, 4 live tests skipped |
 | 2026-12-04 | Same command, after v2 slices 1–2 (new overview and project page) | 104 run: 77 passed, including 2 live tests. 27 skipped on purpose, see below |
+| 2026-12-05 | Same command, after v2 slice 3 (New project and `/api/breakdown`) | 125 run: 98 passed, including 3 live tests. The same 27 skipped on purpose |
 
 **v2 slices 1–2, 2026-12-04.** The overview and project page from `SPEC_V2.md`, with the made-up sample club in [`seed.json`](./app/static/seed.json). The 19 page tests in [`tests/test_saving.py`](./tests/test_saving.py) run the page's real code in macOS's JavaScript engine. Every model answer in them is made up, and none of them call the model.
 
@@ -190,6 +191,13 @@ There were no false flags in the 21 right long-chat sorts, or in 50 other sorts 
 - **Slack:** the top bar shows the real time of the last read, at most once an hour unless tapped. It says "read", not "synced", because nothing is sorted into projects until slice 4. A Slack error changed nothing.
 - **Skipped on purpose:** 27 tests in `test_questions.py`, `test_misfiled.py` and `test_slack.py` that drive the v1 paste panel and Slack button. Two of them are live tests. They come back with Add update in slice 4. The backend tests in those files still ran.
 - **Screenshots:** we compared headless Chrome screenshots with the mocks by eye. No person has tried v2 yet.
+
+**v2 slice 3, New project, 2026-12-05.** `POST /api/breakdown` and the modal from `design/mocks/new-project.html`. The 10 tests in [`tests/test_breakdown.py`](./tests/test_breakdown.py) check the server, and 11 in [`tests/test_new_project.py`](./tests/test_new_project.py) check the modal through the page's real code. All but one use made-up model answers.
+
+- **Every step cites a real source:** a step citing a rule or past project that isn't on the board is dropped, the model gets one more try with the reason, and the modal says how many were left out. If fewer than 2 good steps are left, or there's no key, or the model fails, a plain template for that kind of project takes over and says so. The project's text stays out of the run log.
+- **Live, one project five times** ("Holiday social", Dec 21, the sample club's 5 rules and 3 past projects): 5 of 5 answers came from the model, with 4 to 6 steps each, and **none was dropped**. Every step cited a real rule or past project. Cost $0.00021 to $0.00025 and 0.8 to 2.2 seconds per run, as reported by OpenRouter. Four runs were through the running app, one was the live test.
+- **A real source isn't always a fitting one (adversarial note):** in 4 of the 5 runs, the model cited the case comp rule "judges and participants get photos and the recap within a week" for a holiday social, and dated that step Dec 28, a week after the event. We didn't see the fifth run's steps. The code only checks that a source exists, not that it fits. The president can delete the step in one tap, and every step shows its source, so this is visible, not hidden.
+- **Screenshots:** headless Chrome, driven step by step: the form, the thinking box, the steps with their tags, then the new project in the sidebar and a new No owner card on the overview. Compared with the mock by eye. No person has tried it yet.
 
 **Saving the board, 2026-12-03.** The tests in [`tests/test_saving.py`](./tests/test_saving.py) run the page's real code in macOS's JavaScript engine, not in a browser. Each refresh is a new process that starts with only what was saved.
 

@@ -1,11 +1,12 @@
 // Draws the page and connects clicks, typing and keys to board.js.
 import * as board from './board.js';
 import { esc } from './format.js';
-import { slackReady, pullSlack } from './api.js';
+import { slackReady, pullSlack, breakDown } from './api.js';
 import { sidebarHtml, topHtml } from './view-shell.js';
 import { overviewHtml } from './view-overview.js';
 import { projectHtml } from './view-project.js';
 import { rulesHtml, settingsHtml } from './view-pages.js';
+import { newProjectHtml } from './view-new-project.js';
 import { readBoard, writeBoard, onOtherTab, saveCode } from './storage.js';
 
 const { state } = board;
@@ -48,17 +49,19 @@ function render() {
 
 let opener = null;
 
-function showModal(html) {
+function showModal(html, focus = 'button') {
   if ($('shade').hidden) opener = document.activeElement;
   $('dlg').innerHTML = html;
   $('shade').hidden = false;
-  $('dlg').querySelector('button')?.focus();
+  $('dlg').querySelector(focus)?.focus();
 }
 
 function closeModal() {
+  breakRun += 1; // a breakdown that's still running is no longer wanted
   $('shade').hidden = true;
   $('dlg').innerHTML = '';
   state.picking = null;
+  state.draft = null;
   if (opener?.isConnected) opener.focus();
 }
 
@@ -152,7 +155,87 @@ function oneTap(change) {
   };
 }
 
-const COMING = 'Coming in the next build.';
+// ---------- New project ----------
+
+let breakRun = 0;
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+const LINE_MS = 700; // how long each thinking line runs, as in the mock
+
+function drawDraft(focus) {
+  showModal(newProjectHtml(state.draft), focus);
+}
+
+function openNewProject() {
+  state.draft = { phase: 'form', name: '', note: '', when: 'deadline', d1: '', d2: '', steps: [], ai: false,
+    type: null, line: 0, notice: '', error: '', animate: false };
+  drawDraft('#np-name');
+}
+
+function needsName() {
+  if (state.draft.name.trim()) return false;
+  state.draft.phase = 'form';
+  state.draft.error = 'Give it a name first.';
+  drawDraft('#np-name');
+  return true;
+}
+
+function whenForServer(d) {
+  if (d.when === 'asap' || !d.d1) return { kind: 'asap' };
+  return d.when === 'range' ? { kind: 'range', date: d.d1, end: d.d2 || d.d1 } : { kind: 'deadline', date: d.d1 };
+}
+
+// "Break it down for me": the thinking lines run while the server plans, then the steps fade in.
+async function breakDownDraft() {
+  if (needsName()) return;
+  const d = state.draft;
+  const run = ++breakRun;
+  Object.assign(d, { phase: 'thinking', line: 0, error: '', notice: '' });
+  drawDraft();
+  const asked = breakDown({ name: d.name.trim(), note: d.note.trim(), when: whenForServer(d), rules: state.rules,
+    past: state.past, now: board.boardToday() }).then((result) => ({ result }), (error) => ({ error }));
+  for (let line = 1; line < 4; line += 1) {
+    await wait(LINE_MS);
+    if (run !== breakRun) return;
+    d.line = line;
+    drawDraft();
+  }
+  const { result, error } = await asked;
+  if (run !== breakRun) return;
+  if (error) {
+    d.error = error.message;
+    drawDraft();
+    return;
+  }
+  await wait(350);
+  if (run !== breakRun) return;
+  Object.assign(d, {
+    phase: 'steps',
+    ai: result.source === 'ai',
+    type: result.type,
+    notice: result.notice || '',
+    animate: true,
+    steps: result.steps.map((s) => ({ title: s.title, due: s.due, owner: '', why: s.why, tag: s.source_label, source: s.source })),
+  });
+  drawDraft();
+  d.animate = false; // later redraws, after an edit, don't replay the fade
+}
+
+function manualSteps() {
+  if (needsName()) return;
+  breakRun += 1;
+  Object.assign(state.draft, { phase: 'steps', ai: false, type: null, steps: [], notice: '', error: '' });
+  drawDraft('#np-new-step');
+}
+
+function addProject() {
+  if (needsName()) return;
+  const project = board.createProject(state.draft);
+  closeModal();
+  state.flash = project.id;
+  render();
+  state.flash = null;
+  toast(`${project.name} added.`, true);
+}
 
 // One entry per data-* attribute on a button. `value` is the attribute's value.
 const clicks = {
@@ -167,8 +250,14 @@ const clicks = {
       toast('Undone.');
     }
   },
-  newProject() { toast(COMING); },
-  addUpdate() { toast(COMING); },
+  newProject: openNewProject,
+  when(value) { state.draft.when = value; drawDraft(); },
+  breakDown: breakDownDraft,
+  manualSteps,
+  npBack() { breakRun += 1; Object.assign(state.draft, { phase: 'form', error: '' }); drawDraft('#np-name'); },
+  delStep(value) { state.draft.steps.splice(Number(value), 1); drawDraft(); },
+  npAdd: addProject,
+  addUpdate() { toast('Coming in the next build.'); },
   startOver() { state.confirmClear = true; render(); },
   keep() { state.confirmClear = false; render(); },
   clear(value) {
@@ -194,8 +283,30 @@ document.addEventListener('click', (e) => {
   if (action) clicks[action](button.dataset[action]);
 });
 
+const DRAFT_FIELDS = { 'np-name': 'name', 'np-note': 'note', 'np-d1': 'd1', 'np-d2': 'd2' };
+
 document.addEventListener('input', (e) => {
-  if (e.target.id === 'code') saveCode(e.target.value);
+  const { id, value, dataset } = e.target;
+  if (id === 'code') saveCode(value);
+  if (state.draft && DRAFT_FIELDS[id]) state.draft[DRAFT_FIELDS[id]] = value;
+  if (state.draft && dataset.stepTitle !== undefined) state.draft.steps[Number(dataset.stepTitle)].title = value;
+});
+
+document.addEventListener('change', (e) => {
+  const { value, dataset } = e.target;
+  if (state.draft && dataset.stepOwner !== undefined) {
+    state.draft.steps[Number(dataset.stepOwner)].owner = value;
+    drawDraft();
+  }
+});
+
+document.addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!state.draft || !('addStep' in e.target.dataset)) return;
+  const title = e.target.querySelector('input').value.trim();
+  if (!title) return;
+  state.draft.steps.push({ title, due: null, owner: '', why: '', tag: null, source: null });
+  drawDraft('#np-new-step');
 });
 
 document.addEventListener('keydown', (e) => {
