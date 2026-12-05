@@ -1,15 +1,15 @@
-// Draws the page and connects clicks, typing and keys to state.js.
-import { data } from './data.js';
-import { sortChat, slackReady, pullSlack } from './api.js';
-import * as store from './state.js';
-import * as questions from './questions.js';
-import { esc, clockTime, dateLabel, dayOf, realToday, timeStamp, STATUS } from './format.js';
-import { decisionsHtml } from './view-decisions.js';
-import { eventsHtml, setupHtml } from './view-events.js';
-import { pasteHtml, chatHtml, startOverHtml } from './view-panel.js';
-import { readBoard, writeBoard, onOtherTab, saveCode, startVisit, stillHere } from './storage.js';
+// Draws the page and connects clicks, typing and keys to board.js.
+import * as board from './board.js';
+import { esc } from './format.js';
+import { slackReady, pullSlack, breakDown } from './api.js';
+import { sidebarHtml, topHtml } from './view-shell.js';
+import { overviewHtml } from './view-overview.js';
+import { projectHtml } from './view-project.js';
+import { rulesHtml, settingsHtml } from './view-pages.js';
+import { newProjectHtml } from './view-new-project.js';
+import { readBoard, writeBoard, onOtherTab, saveCode } from './storage.js';
 
-const { state } = store;
+const { state } = board;
 const $ = (id) => document.getElementById(id);
 
 // ---------- saving ----------
@@ -19,465 +19,316 @@ let saveFailed = false;
 
 function loadBoard() {
   const saved = readBoard();
-  store.useBoard(saved || store.emptyBoard());
-  lastSaved = JSON.stringify(saved || store.currentBoard());
+  board.useBoard(board.isBoard(saved) ? saved : board.sampleBoard());
+  lastSaved = JSON.stringify(board.isBoard(saved) ? saved : board.currentBoard());
 }
 
 // Only writes when the board has changed.
 function save() {
-  const now = JSON.stringify(store.currentBoard());
+  const now = JSON.stringify(board.currentBoard());
   if (now === lastSaved) return;
-  stillHere();
-  saveFailed = !writeBoard(store.currentBoard());
+  saveFailed = !writeBoard(board.currentBoard());
   if (!saveFailed) lastSaved = now;
 }
 
 // ---------- drawing ----------
 
-function pastedText() {
-  if (state.pastedOn) return `WeChat, pasted ${dayOf(state.pastedOn)}`;
-  return state.today ? `WeChat, last pasted ${data.lastPaste}` : 'WeChat, nothing pasted yet';
+function pageHtml() {
+  if (state.page.startsWith('project:')) return projectHtml(state.page.slice(8));
+  if (state.page === 'rules') return rulesHtml();
+  if (state.page === 'settings') return settingsHtml();
+  return overviewHtml();
 }
-
-// Drawn apart from the page, so a refresh in the background can't wipe what someone is typing.
-function renderSidebar() {
-  save();
-  const waiting = store.openDecisions().length;
-  const tab = (view, name, count, hot) => `<button data-nav="${view}"${state.view === view ? ' aria-current="page"' : ''}><span>${name}</span><em class="${hot ? 'hot' : ''}">${count}</em></button>`;
-  $('today').textContent = dateLabel(state.today || realToday());
-  const setup = store.needsSetup();
-  $('nav').innerHTML = setup ? '' : tab('decisions', 'Decisions', waiting, waiting > 0) + tab('events', 'Events', state.events.length, false);
-  $('srcline').innerHTML = `<span>${esc(pastedText())}</span>${saveFailed ? '<span class="error" role="alert">Not saved. Your browser\'s storage is full or off.</span>' : ''}`;
-  $('slack').innerHTML = !state.slack || setup ? '' : `<button class="primary" data-slack${state.slackBusy ? ' disabled' : ''}>${slackButton()}</button>
-    <span class="when" role="status">${esc(state.slackBusy || state.slackError || (state.slackAt ? `Slack, pulled at ${clockTime(state.slackAt)}` : 'Slack, not pulled yet'))}</span>`;
-}
-
-const slackButton = () => (state.waiting ? `Review ${state.waiting.from.slack.count} from Slack` : 'Refresh from Slack');
 
 function render() {
-  renderSidebar();
-  $('view').innerHTML = store.needsSetup() ? setupHtml() : state.view === 'events' ? eventsHtml() : decisionsHtml();
+  save();
+  $('side').innerHTML = sidebarHtml(saveFailed);
+  $('top').innerHTML = topHtml();
+  $('view').innerHTML = pageHtml();
 }
 
-let panelOpener = null;
+let opener = null;
 
-function showPanel(html) {
-  const opening = !$('sheet').classList.contains('on');
-  if (opening) panelOpener = document.activeElement;
-  $('sheet').innerHTML = html;
-  $('sheet').classList.add('on');
-  $('sheet').setAttribute('aria-hidden', 'false');
-  $('scrim').classList.add('on');
-  if (opening) $('sheet').querySelector('[data-close]').focus();
+function showModal(html, focus = 'button') {
+  if ($('shade').hidden) opener = document.activeElement;
+  $('dlg').innerHTML = html;
+  $('shade').hidden = false;
+  $('dlg').querySelector(focus)?.focus();
 }
 
-function closePanel() {
-  sortRun += 1; // ignore a sort that's still running
-  state.sorting = '';
-  $('sheet').classList.remove('on');
-  $('sheet').setAttribute('aria-hidden', 'true');
-  $('scrim').classList.remove('on');
-  if (panelOpener?.isConnected) panelOpener.focus();
+function closeModal() {
+  breakRun += 1; // a breakdown that's still running is no longer wanted
+  $('shade').hidden = true;
+  $('dlg').innerHTML = '';
+  state.picking = null;
+  state.draft = null;
+  if (opener?.isConnected) opener.focus();
 }
 
 let toastTimer;
-function toast(text, withUndo) {
+function toast(text, withUndo = false) {
   $('toast').innerHTML = `<span>${esc(text)}</span>${withUndo ? '<button data-undo>Undo</button>' : ''}`;
-  $('toast').classList.add('on');
+  $('toast').hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
-    $('toast').classList.remove('on');
-    state.lastDecided = null;
+    $('toast').hidden = true;
     state.undo = null;
-  }, withUndo ? 7000 : 2800);
+  }, withUndo ? 7000 : 3000);
 }
 
-function showDecision(id) {
-  state.open = id;
-  state.view = 'decisions';
-  render();
-  $('decision-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+// "Pick someone": the e-board, one tap each.
+function pickHtml({ project, step }) {
+  const s = board.findStep(project, step);
+  return `<h2>Who owns this?</h2><p class="hint">${esc(s.title)}. I'll remind them before it's due.</p>
+    <div class="people">${state.people.map((p) => `<button class="person" data-act="${esc(['assign', project, step, p.name].join('|'))}"><b>${esc(p.name)}</b><span>${esc(p.role)}</span></button>`).join('')}</div>
+    <div class="foot"><span></span><button class="btn line" data-close>Cancel</button></div>`;
 }
 
 // ---------- actions ----------
 
-let sortRun = 0;
+const PAGES = /^(overview|rules|settings|project:[\w-]+)$/;
 
-function openForm(noting) {
-  state.review = null;
-  state.error = '';
-  state.noting = noting;
-  showPanel(pasteHtml());
-  $(noting ? 'note' : 'chat').focus();
+function go(page) {
+  if (!PAGES.test(page) || (page.startsWith('project:') && !board.findProject(page.slice(8)))) page = 'overview';
+  state.page = page;
+  state.panel = null;
+  state.confirmClear = false;
+  if (typeof location !== 'undefined' && location.hash.slice(1) !== page) location.hash = page;
+  render();
+  window.scrollTo(0, 0);
 }
 
-// `from` is where the text came from, and travels with it through the review.
-async function sort(text, from) {
-  const run = ++sortRun;
-  state.error = '';
-  state.sorting = `Sorting ${from.source}`;
-  showPanel(pasteHtml());
-  try {
-    const result = await sortChat(text, state.events, from.now);
-    if (run !== sortRun) return;
-    store.startReview(result, from);
-    state.needsCode = false;
-  } catch (error) {
-    if (run !== sortRun) return;
-    fail(error);
-  }
-  state.sorting = '';
-  showPanel(pasteHtml());
-}
-
-function fail(error) {
-  state.needsCode = Boolean(error.needsCode);
-  state.error = error.message || 'Sorting failed. Nothing was changed.';
-}
-
-function sortPaste() {
-  state.source = state.source.trim() || 'Pasted chat';
-  return sort(state.text, { source: state.source, now: store.boardToday() });
-}
+// ---------- Slack ----------
+// Reads only, never posts. Sorting what it reads into projects comes with Add update (slice 4),
+// so for now the messages wait in slackInbox and the top bar shows when they were read.
 
 const HOUR = 36e5;
 let slackRun = 0;
 
-// Runs in the background. The review only opens when there's something new to look at.
-async function refreshSlack(quiet = false) {
-  if (state.slackBusy) return;
+async function syncSlack() {
+  if (!state.slackOn || state.slackBusy) return;
   const run = ++slackRun;
-  const show = (busy) => { state.slackBusy = busy; renderSidebar(); };
+  state.slackBusy = true;
   state.slackError = '';
-  show('Reading Slack…');
+  $('top').innerHTML = topHtml();
   try {
     const { text, links, channels, missing } = await pullSlack();
     if (run !== slackRun) return;
-    const count = store.countNewLines(text);
-    if (count) {
-      show(`Sorting ${count} new message${count === 1 ? '' : 's'}…`);
-      const now = realToday();
-      const result = await sortChat(text, state.events, now);
-      if (run !== slackRun) return;
-      if (links.length === result.messages.length) result.messages.forEach((message, i) => { message.link = links[i]; });
-      state.waiting = { ...result, from: { source: 'Slack', slack: { channels, missing, count }, now } };
-    }
     state.slackAt = Date.now();
-    show('');
-    if (count && !$('sheet').classList.contains('on')) openSlackReview();
-    else if (count) toast('New Slack messages are ready to review.');
-    else if (!quiet) toast('No new Slack messages.');
+    state.slackInbox = { text, links, channels, missing };
   } catch (error) {
     if (run !== slackRun) return;
-    state.slackError = error.message || 'Slack couldn\'t be read. Nothing was changed.';
-    show('');
+    state.slackError = error.message || 'Slack couldn\'t be read.';
   }
-}
-
-// Closing the review keeps it for later, even after a refresh.
-function openSlackReview() {
-  if (!state.review?.from.slack) store.startReview(state.waiting, state.waiting.from);
-  state.noting = false;
-  showPanel(pasteHtml());
-}
-
-// One line from the president, sorted like a chat.
-function sortNote(text, question) {
-  const line = text.replace(/\s+/g, ' ').trim();
-  state.noting = true;
-  return sort(`[${timeStamp()}] You: ${line}`, { source: 'your note', mine: true, now: store.boardToday(), question });
-}
-
-function apply() {
-  const { from } = state.review;
-  const { touched, newDecision } = store.applyReview();
-  if (from.question) questions.finish(from.question);
-  if (!from.mine) questions.chooseQuestions();
-  if (questions.openQuestions().length) state.view = 'decisions';
-  closePanel();
+  state.slackBusy = false;
   render();
-  touched.forEach((id) => $('event-' + id)?.classList.add('flash'));
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-  toast(touched.length ? `Updated ${touched.length} event${touched.length > 1 ? 's' : ''}.${newDecision ? ' A new decision for you.' : ''}` : 'Nothing new to file.');
-  setTimeout(() => { state.flash = null; }, 2000);
 }
 
-async function decide(id) {
-  const option = store.findDecision(id).options[state.picks[id]];
-  if (!option) return;
-  const reply = option.draft ? (state.edits[id] ?? option.draft) : '';
-  let message = 'Decided.';
-  if (reply) {
-    try {
-      await navigator.clipboard.writeText(reply);
-      message = 'Reply copied. Paste it into the chat.';
-    } catch {
-      toast('Couldn\'t copy. Select the reply and copy it yourself.');
-      return; // keep the reply on screen
-    }
+// One tap on a card. Every answer can be undone from the toast.
+const ACTS = {
+  assign: (p, s, name) => board.assign(p, s, name),
+  decide: (p, s, i) => board.decide(p, s, Number(i)),
+  later: board.later,
+  ack: board.ack,
+  handle: board.handle,
+  nudge: board.nudge,
+};
+
+function act(value) {
+  const [action, project, step, extra] = value.split('|');
+  if (action === 'pick') {
+    state.picking = { project, step };
+    return showModal(pickHtml(state.picking));
   }
-  if (store.findDecision(id).chosen !== undefined) return; // double click
-  store.decide(id);
+  if (!ACTS[action] || !board.findStep(project, step)) return;
+  const message = ACTS[action](project, step, extra);
+  if (!$('shade').hidden) closeModal();
   render();
   toast(message, true);
 }
 
-function answered(message) {
-  state.undo.after = JSON.stringify(store.currentBoard());
-  render();
-  toast(message, true);
-}
-
-const questionAt = (i) => questions.openQuestions()[Number(i)];
-
-async function copyAsk(i) {
-  const question = questionAt(i);
-  try {
-    await navigator.clipboard.writeText(question.draft);
-  } catch {
-    toast('Couldn\'t copy. Select the message and copy it yourself.');
-    return;
-  }
-  questions.finish(question);
-  render();
-  toast('Message copied. Paste it into the chat.');
-}
-
-function undo() {
-  if (state.undo) {
-    const undone = store.undoAnswer();
+function oneTap(change) {
+  return (value) => {
+    const message = change(value);
     render();
-    toast(undone ? 'Undone.' : 'The board has changed since, so this can\'t be undone.');
+    toast(message, true);
+  };
+}
+
+// ---------- New project ----------
+
+let breakRun = 0;
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+const LINE_MS = 700; // how long each thinking line runs, as in the mock
+
+function drawDraft(focus) {
+  showModal(newProjectHtml(state.draft), focus);
+}
+
+function openNewProject() {
+  state.draft = { phase: 'form', name: '', note: '', when: 'deadline', d1: '', d2: '', steps: [], ai: false,
+    type: null, line: 0, notice: '', error: '', animate: false };
+  drawDraft('#np-name');
+}
+
+function needsName() {
+  if (state.draft.name.trim()) return false;
+  state.draft.phase = 'form';
+  state.draft.error = 'Give it a name first.';
+  drawDraft('#np-name');
+  return true;
+}
+
+function whenForServer(d) {
+  if (d.when === 'asap' || !d.d1) return { kind: 'asap' };
+  return d.when === 'range' ? { kind: 'range', date: d.d1, end: d.d2 || d.d1 } : { kind: 'deadline', date: d.d1 };
+}
+
+// "Break it down for me": the thinking lines run while the server plans, then the steps fade in.
+async function breakDownDraft() {
+  if (needsName()) return;
+  const d = state.draft;
+  const run = ++breakRun;
+  Object.assign(d, { phase: 'thinking', line: 0, error: '', notice: '' });
+  drawDraft();
+  const asked = breakDown({ name: d.name.trim(), note: d.note.trim(), when: whenForServer(d), rules: state.rules,
+    past: state.past, now: board.boardToday() }).then((result) => ({ result }), (error) => ({ error }));
+  for (let line = 1; line < 4; line += 1) {
+    await wait(LINE_MS);
+    if (run !== breakRun) return;
+    d.line = line;
+    drawDraft();
+  }
+  const { result, error } = await asked;
+  if (run !== breakRun) return;
+  if (error) {
+    d.error = error.message;
+    drawDraft();
     return;
   }
-  const id = state.lastDecided;
-  if (!id || !store.placeOf(id)) return;
-  store.reopen(id);
-  state.flash = id;
-  showDecision(id);
-  toast('Undone. Nothing was sent.');
-  setTimeout(() => { state.flash = null; }, 2000);
+  await wait(350);
+  if (run !== breakRun) return;
+  Object.assign(d, {
+    phase: 'steps',
+    ai: result.source === 'ai',
+    type: result.type,
+    notice: result.notice || '',
+    animate: true,
+    steps: result.steps.map((s) => ({ title: s.title, due: s.due, owner: '', why: s.why, tag: s.source_label, source: s.source })),
+  });
+  drawDraft();
+  d.animate = false; // later redraws, after an edit, don't replay the fade
 }
 
-function pick(id, option) {
-  state.picks[id] = option;
-  delete state.edits[id];
-  state.open = id;
+function manualSteps() {
+  if (needsName()) return;
+  breakRun += 1;
+  Object.assign(state.draft, { phase: 'steps', ai: false, type: null, steps: [], notice: '', error: '' });
+  drawDraft('#np-new-step');
+}
+
+function addProject() {
+  if (needsName()) return;
+  const project = board.createProject(state.draft);
+  closeModal();
+  state.flash = project.id;
   render();
-  document.querySelector(`[data-option="${id}:${option}"]`)?.focus();
+  state.flash = null;
+  toast(`${project.name} added.`, true);
 }
-
-const taskAt = (eventId, index) => store.findEvent(eventId).tasks[Number(index)];
 
 // One entry per data-* attribute on a button. `value` is the attribute's value.
 const clicks = {
-  nav(value) { state.view = value; state.menu = null; render(); window.scrollTo(0, 0); },
-  toggle(value) { state.open = state.open === value ? null : value; render(); },
-  option(value) { const [id, i] = value.split(':'); pick(id, Number(i)); },
-  decide,
-  accept(value) {
-    store.acceptSettled(value);
-    render();
-    toast('Marked from the chat.', true);
-  },
-  undo,
-  reopen(value) { store.reopen(value); showDecision(value); },
-  goto: showDecision,
-  chat(value) { const [id, i] = value.split(':'); showPanel(chatHtml(id, Number(i))); },
-  menu(value) {
-    state.menu = state.menu === value ? null : value;
-    render();
-    (document.querySelector('.smenu [aria-checked="true"]') || document.querySelector('.smenu button'))?.focus();
-  },
-  set(value) {
-    const [eventId, i, status] = value.split(':');
-    const task = taskAt(eventId, i);
-    if (task.status !== status) {
-      store.setStatusByHand(task, status);
-      toast(`${task.task} set to ${STATUS[status].label.toLowerCase()}.`);
+  go,
+  act,
+  addSpot: oneTap(board.addSpotted),
+  skipSpot: oneTap(board.skipSpotted),
+  answer: oneTap((i) => board.answer(Number(i))),
+  undo() {
+    if (board.undo()) {
+      render();
+      toast('Undone.');
     }
-    closeMenu();
   },
-  removeTask(value) {
-    const [eventId, i] = value.split(':');
-    store.snapshot();
-    const [task] = store.findEvent(eventId).tasks.splice(Number(i), 1);
-    state.menu = null;
-    answered(`Removed ${task.task}.`);
-  },
-  askRemove(value) { state.removing = value; render(); document.querySelector('[data-keep-event]')?.focus(); },
-  keepEvent() { state.removing = null; render(); },
-  removeEvent(value) { const event = store.removeEvent(value); render(); toast(`Removed ${event.name}.`); },
-  setupDone() {
-    state.setup = 'done';
-    state.view = 'events';
-    render();
-    if (state.slack) refreshSlack();
-    else clicks.paste();
-  },
-  paste() {
-    if (store.needsSetup()) {
-      $('setup-name').focus();
-      return toast('Add this week\'s events first, or skip.');
-    }
-    openForm(false);
-  },
-  note() { openForm(true); },
-  slack() { if (state.waiting) openSlackReview(); else refreshSlack(); },
-  sample() { state.text = data.sample.text; state.source = data.sample.source; showPanel(pasteHtml()); },
-  sort: sortPaste,
-  answer(value) {
-    const [i, j] = value.split(':');
-    const question = questionAt(i);
-    const picked = questions.describe(question).answers[j];
-    if (questions.answer(question, picked)) answered(`Saved. ${picked.label}.`);
-    else render();
-  },
-  copyAsk,
-  backAsk(value) { delete questionAt(value).draft; render(); },
-  skipQuestions() { questions.skipQuestions(); render(); },
-  back() { state.review = null; showPanel(pasteHtml()); },
-  apply,
-  startOver() { showPanel(startOverHtml()); },
+  newProject: openNewProject,
+  when(value) { state.draft.when = value; drawDraft(); },
+  breakDown: breakDownDraft,
+  manualSteps,
+  npBack() { breakRun += 1; Object.assign(state.draft, { phase: 'form', error: '' }); drawDraft('#np-name'); },
+  delStep(value) { state.draft.steps.splice(Number(value), 1); drawDraft(); },
+  npAdd: addProject,
+  addUpdate() { toast('Coming in the next build.'); },
+  startOver() { state.confirmClear = true; render(); },
+  keep() { state.confirmClear = false; render(); },
   clear(value) {
-    slackRun += 1; // a refresh that's still running belongs to the old board
-    state.slackBusy = '';
-    state.slackError = '';
-    store.useBoard(value === 'sample' ? store.sampleBoard() : store.emptyBoard());
-    state.text = '';
-    state.view = value === 'sample' ? 'decisions' : 'events';
-    closePanel();
+    slackRun += 1;
+    state.slackBusy = false;
+    board.useBoard(value === 'sample' ? board.sampleBoard() : board.emptyBoard());
+    state.page = 'overview';
     render();
     toast(value === 'sample' ? 'Sample club loaded.' : 'Board cleared.');
   },
-  close: closePanel,
+  close: closeModal,
+  panel(value) { state.panel = value; render(); },
+  sync: syncSlack,
 };
-
-function closeMenu() {
-  const key = state.menu;
-  state.menu = null;
-  render();
-  document.querySelector(`[data-menu="${key}"]`)?.focus();
-}
 
 // ---------- events ----------
 
 document.addEventListener('click', (e) => {
-  if (e.target.id === 'scrim') return closePanel();
+  if (e.target.id === 'shade') return closeModal();
   const button = e.target.closest('button');
-  if (state.menu && !e.target.closest('.smenu, [data-menu]')) {
-    state.menu = null;
-    render();
-  }
   if (!button) return;
   const action = Object.keys(button.dataset).find((name) => clicks[name]);
   if (action) clicks[action](button.dataset[action]);
 });
 
-document.addEventListener('submit', (e) => {
-  e.preventDefault();
-  const input = e.target.querySelector('input');
-  const name = input.value.trim();
-  if (!name) return;
-  if ('note' in e.target.dataset) return sortNote(name);
-  if (e.target.dataset.say) {
-    const question = questionAt(e.target.dataset.say);
-    if (question.type !== 'date') return sortNote(questions.asNote(question, name), question);
-    questions.setDate(question, name);
-    return answered(`Saved. ${dateLabel(name)}.`);
-  }
-  if ('setupEvent' in e.target.dataset) {
-    store.addEvent(name, e.target.querySelector('[type="date"]').value || null);
-    state.setup = 'adding';
-    render();
-    return $('setup-name').focus();
-  }
-  const event = 'addEvent' in e.target.dataset ? store.addEvent(name) : store.findEvent(e.target.dataset.addTask);
-  if (!('addEvent' in e.target.dataset)) store.addTask(event, name);
-  render();
-  $('add-' + event.id).focus();
-});
+const DRAFT_FIELDS = { 'np-name': 'name', 'np-note': 'note', 'np-d1': 'd1', 'np-d2': 'd2' };
 
 document.addEventListener('input', (e) => {
   const { id, value, dataset } = e.target;
-  if (id === 'source') state.source = value;
   if (id === 'code') saveCode(value);
-  if (id === 'note') state.note = value;
-  if (dataset.ask) {
-    questionAt(dataset.ask).draft = value;
-    save();
-  }
-  if (id === 'chat') {
-    state.text = value;
-    document.querySelector('[data-sort]').disabled = !value.trim();
-  }
-  if (dataset.draft) {
-    state.edits[dataset.draft] = value;
-    save();
-  }
-  if ('newName' in dataset) state.review.names[dataset.newName] = value;
+  if (state.draft && DRAFT_FIELDS[id]) state.draft[DRAFT_FIELDS[id]] = value;
+  if (state.draft && dataset.stepTitle !== undefined) state.draft.steps[Number(dataset.stepTitle)].title = value;
 });
 
 document.addEventListener('change', (e) => {
   const { value, dataset } = e.target;
-  if (dataset.date) {
-    const event = store.findEvent(dataset.date);
-    event.date = value || null;
-    delete event.dateProof;
-    render();
+  if (state.draft && dataset.stepOwner !== undefined) {
+    state.draft.steps[Number(dataset.stepOwner)].owner = value;
+    drawDraft();
   }
-  if (dataset.move) {
-    const scroll = $('sheet').querySelector('.sb').scrollTop;
-    const skipOpen = $('sheet').querySelector('.skip')?.open;
-    store.moveChange(Number(dataset.move), value);
-    showPanel(pasteHtml());
-    const skip = $('sheet').querySelector('.skip');
-    if (skip && skipOpen) skip.open = true;
-    $('sheet').querySelector('.sb').scrollTop = scroll;
-  }
+});
+
+document.addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!state.draft || !('addStep' in e.target.dataset)) return;
+  const title = e.target.querySelector('input').value.trim();
+  if (!title) return;
+  state.draft.steps.push({ title, due: null, owner: '', why: '', tag: null, source: null });
+  drawDraft('#np-new-step');
 });
 
 document.addEventListener('keydown', (e) => {
-  if ($('sheet').classList.contains('on')) {
-    if (e.key === 'Escape') closePanel();
-    return;
-  }
-  if (state.menu && e.key === 'Escape') return closeMenu();
-  const typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName);
-  const command = e.metaKey || e.ctrlKey;
-  if (!typing && !command && e.key === 'z') return undo();
-  if (state.view !== 'decisions' || !state.open) return;
-  if (command && e.key === 'Enter') {
-    e.preventDefault();
-    decide(state.open);
-  } else if (!typing && !command && /^[1-3]$/.test(e.key) && store.findDecision(state.open).options[e.key - 1]) {
-    pick(state.open, e.key - 1);
-  }
+  if (e.key === 'Escape' && !$('shade').hidden) closeModal();
 });
 
 onOtherTab(() => {
-  slackRun += 1;
-  state.slackBusy = '';
-  closePanel(); // a half-finished review belongs to the old board; the pasted text is kept
+  slackRun += 1; // a read that's still running belongs to the old board
+  state.slackBusy = false;
+  closeModal();
   loadBoard();
   render();
 });
 
-state.visitFrom = startVisit();
 loadBoard();
+if (typeof location !== 'undefined') {
+  window.addEventListener('hashchange', () => { if (location.hash.slice(1) !== state.page) go(location.hash.slice(1)); });
+  if (location.hash) go(location.hash.slice(1));
+}
 render();
 slackReady().then((ready) => {
-  state.slack = ready;
-  if (!ready) return;
-  if (store.needsSetup()) {
-    if (!state.events.length) return; // nothing on the screen mentions Slack yet
-    render();
-  } else if (state.waiting) {
-    renderSidebar();
-    openSlackReview();
-  } else if (Date.now() - (state.slackAt || 0) > HOUR) {
-    refreshSlack(true);
-  } else {
-    renderSidebar();
-  }
+  state.slackOn = ready;
+  if (ready && Date.now() - (state.slackAt || 0) > HOUR) syncSlack();
+  else $('top').innerHTML = topHtml();
 });

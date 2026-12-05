@@ -80,3 +80,29 @@ export function daysLeft(iso, today) {
   if (days < 0) return ' · past';
   return days === 0 ? ' · today' : days === 1 ? ' · tomorrow' : ` · in ${days} days`;
 }
+
+// "Thu" for a day in the coming week, else "Dec 10".
+export function shortDay(iso, today) {
+  if (!iso) return '';
+  const left = daysBetween(today, iso);
+  return noon(iso).toLocaleDateString('en-US', left >= 0 && left < 7 ? { weekday: 'short' } : { month: 'short', day: 'numeric' });
+}
+
+// "Friday, December 4".
+export const longDate = (iso) => noon(iso).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+
+// "Nov 30".
+export const monthDay = (iso) => noon(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+// "2026-12-04T09:02" or a timestamp becomes "9:02".
+export function clockOf(value) {
+  const then = new Date(value);
+  return `${then.getHours()}:${String(then.getMinutes()).padStart(2, '0')}`;
+}
+
+// A project's `when`: "Thu, Dec 10", "Nov 30 – Dec 13" or "ASAP".
+export function whenLabel(when) {
+  if (!when || when.kind === 'asap' || !when.date) return 'ASAP';
+  if (when.kind === 'range' && when.end && when.end !== when.date) return `${monthDay(when.date)} – ${monthDay(when.end)}`;
+  return dateLabel(when.date);
+}

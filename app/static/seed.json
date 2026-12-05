@@ -1,0 +1,134 @@
+{
+  "_about": "Docket v2 sample club. Every name, club and place here is made up.",
+  "club": "Northside Product Club",
+  "today": "2026-12-04",
+  "people": [
+    { "name": "Priya", "role": "Marketing" },
+    { "name": "Dana", "role": "Events" },
+    { "name": "Theo", "role": "Events" },
+    { "name": "Jordan", "role": "Outreach" },
+    { "name": "Mira", "role": "Treasurer" },
+    { "name": "Kai", "role": "Video" }
+  ],
+  "rules": [
+    { "id": "r-engage", "text": "Engage needs 10 business days for food to be reimbursed.", "source": "Theo, #events" },
+    { "id": "r-building", "text": "Marketing needs at least a building before they can post.", "source": "Priya, #events" },
+    { "id": "r-room-early", "text": "Rooms often aren't confirmed until the day of. Post the building early and update it.", "source": "Fall kickoff, Nov" },
+    { "id": "r-merch", "text": "Merch can be reimbursed. Leftover budget disappears at the end of the semester.", "source": "Mira, #eboard" },
+    { "id": "r-recap", "text": "Judges and participants get photos and the recap within a week.", "source": "Case comp, Oct" }
+  ],
+  "past": [
+    { "id": "p-kickoff", "name": "Fall kickoff", "when": "Nov",
+      "notes": "The room went up publicly 10 minutes before the start. Food details never reached marketing, so the post was wrong." },
+    { "id": "p-casecomp", "name": "Case comp", "when": "Oct",
+      "notes": "Photos ended up scattered across people's phones. The recap video ran two weeks late." },
+    { "id": "p-fallgm", "name": "Fall GM", "when": "Sep",
+      "notes": "The first-choice room was full, so the room was only booked the week before." }
+  ],
+  "projects": [
+    {
+      "id": "gm", "name": "Meet the E-board", "type": "event", "color": "#9CC2E6",
+      "note": "GM · speakers are the e-board", "runs": "Dana and Theo run it. Priya does marketing.",
+      "when": { "kind": "deadline", "date": "2026-12-10" },
+      "line": "room tentative",
+      "steps": [
+        { "id": "gm-speakers", "title": "Speakers", "due": "2026-12-01", "owner": "Dana", "status": "confirmed", "note": "The e-board." },
+        { "id": "gm-room", "title": "Room booked", "due": "2026-12-07", "owner": "Dana", "status": "tentative",
+          "note": "\"Stern, probably KMC.\" Dana and Theo are scouting.", "source": "r-room-early" },
+        { "id": "gm-post", "title": "Room posted publicly", "due": "2026-12-09", "owner": "", "status": "not_started",
+          "note": "Marketing needs at least a building to post. Nobody has said they'll do it.", "source": "r-building", "key": true,
+          "ask": { "headline": "Nobody owns posting the room.",
+                   "fact": "The room is still tentative (Stern, probably KMC). Last time it went up 10 minutes before.",
+                   "suggest": "Priya", "after": "I'll remind her the moment the room is set.",
+                   "plan": "Reminding Priya to post the moment the room is set." } },
+        { "id": "gm-apps", "title": "Post with apps reminder", "due": "2026-12-09", "owner": "Priya", "status": "asked", "note": "Drafted. Waiting on the real room." },
+        { "id": "gm-engage", "title": "Engage for food", "due": "2026-11-24", "owner": "Theo", "status": "not_started", "missed": "Attendance only",
+          "note": "Needed 10 business days ahead to get food reimbursed.", "source": "r-engage" }
+      ]
+    },
+    {
+      "id": "kickoff", "name": "Case comp kickoff", "type": "event", "color": "#E4C25E",
+      "note": "Kickoff night · about 80 people", "runs": "Jordan runs it. Mira handles food.",
+      "when": { "kind": "deadline", "date": "2026-12-12" },
+      "line": "2 of 3 judges confirmed",
+      "steps": [
+        { "id": "kick-room", "title": "Room booked", "due": "2026-12-01", "owner": "Jordan", "status": "confirmed", "note": "Hall B, 6 to 8pm." },
+        { "id": "kick-engage", "title": "Engage submitted", "due": "2026-11-25", "owner": "Mira", "status": "done", "note": "Food will be reimbursed.", "source": "r-engage" },
+        { "id": "kick-judges", "title": "Three judges confirmed", "due": "2026-12-08", "owner": "Jordan", "status": "asked", "note": "Two said yes. Waiting on the third.", "key": true },
+        { "id": "kick-food", "title": "Food ordered", "due": "2026-12-10", "owner": "Mira", "status": "not_started", "note": "Order once the headcount is in." }
+      ]
+    },
+    {
+      "id": "recap", "name": "Case comp recap video", "short": "Recap video", "type": "other", "color": "#E8A98C",
+      "note": "for the case comp", "runs": "Priya owns it. Running a little late, posting Monday.",
+      "when": { "kind": "deadline", "date": "2026-12-08" },
+      "line": "Overdue · Docket is following up",
+      "latest": { "who": "Priya", "on": "2026-12-03", "text": "will post first thing back" },
+      "steps": [
+        { "id": "recap-footage", "title": "Footage uploaded", "due": "2026-11-20", "owner": "Kai", "status": "done", "note": "All b-roll is in the shared folder." },
+        { "id": "recap-video", "title": "Video edited and posted", "due": "2026-12-07", "wasDue": "2026-11-25", "owner": "Priya", "status": "asked", "key": true,
+          "note": "Was due Nov 25. She's traveling and will post when she's back.",
+          "ask": { "headline": "Running late, posting Monday.",
+                   "fact": "Was due Nov 25. Priya is traveling and will post when she is back.",
+                   "offer": "I'll check with her Monday morning, so you don't have to.",
+                   "plan": "Checking in with Priya Monday at 10am." } },
+        { "id": "recap-send", "title": "Sent to judges and participants", "due": "2026-12-08", "owner": "Jordan", "status": "not_started",
+          "note": "They asked for photos and the recap.", "source": "r-recap" }
+      ]
+    },
+    {
+      "id": "merch", "name": "Merch order", "type": "other", "color": "#9CC79A",
+      "note": "spring merch", "runs": "Priya is designing. Mira holds the budget.",
+      "when": { "kind": "deadline", "date": "2026-12-11" },
+      "line": "Decide by Dec 11",
+      "steps": [
+        { "id": "merch-designs", "title": "Designs ready", "due": "2026-12-10", "owner": "Priya", "status": "asked", "note": "Started. First drafts are in the shared folder." },
+        { "id": "merch-decide", "title": "Order now or wait for the rebrand", "due": "2026-12-11", "owner": "You", "status": "not_started", "key": true,
+          "source": "r-merch",
+          "decision": {
+            "question": "Order now, or wait for the rebrand?",
+            "fact": "Priya has designs started. Merch can be reimbursed.",
+            "options": [
+              { "label": "Order this week", "tag": "Keeps the money", "why": "Leftover budget disappears if it isn't spent now.", "recommended": true,
+                "plan": "Telling Mira to place the order this week." },
+              { "label": "Wait for the rebrand", "why": "Cleaner brand, but the leftover money is gone.",
+                "plan": "Telling Priya to pause the designs until the rebrand." }
+            ],
+            "later": "Talk it over"
+          } },
+        { "id": "merch-order", "title": "Order placed", "due": "2026-12-14", "owner": "Mira", "status": "not_started", "note": "Waits on the decision." }
+      ]
+    },
+    {
+      "id": "hiring", "name": "E-board hiring", "type": "other", "color": "#C7B3E0",
+      "note": "spring marketing roles", "runs": "Mira runs interviews.",
+      "when": { "kind": "range", "date": "2026-11-30", "end": "2026-12-13" },
+      "line": "8 marketing apps · interviews Sun",
+      "steps": [
+        { "id": "hire-apps", "title": "Applications closed", "due": "2026-12-03", "owner": "Mira", "status": "done", "note": "8 marketing applications." },
+        { "id": "hire-interviews", "title": "Interviews held", "due": "2026-12-06", "owner": "Mira", "status": "confirmed", "note": "Sunday afternoon, rooms booked.", "key": true },
+        { "id": "hire-offers", "title": "Offers sent", "due": "2026-12-13", "owner": "You", "status": "not_started", "note": "After the e-board votes." }
+      ]
+    }
+  ],
+  "agentPlan": [
+    { "project": "gm", "action": "Reminding Dana to confirm the room Monday morning.", "when": "Mon 9am", "why": "You approved reminders to the e-board." },
+    { "project": "recap", "action": "If it isn't up by Tuesday night, I'll tell you.", "when": "Tue night", "why": "Nothing for you to do until then." }
+  ],
+  "spotted": [
+    { "id": "spot-panel", "type": "event", "name": "Women in Tech panel", "channel": "#outreach",
+      "headline": "Looks like we're co-hosting a panel with the Women in Tech club.",
+      "fact": "Jordan shared the co-moderator's contact, and Mira is moderating. I don't see a date or room yet.",
+      "offer": "Add it as an event? I'll draft the plan and ask Jordan for the date.",
+      "plan": "Asking Jordan for the panel's date." }
+  ],
+  "question": {
+    "project": "kickoff", "step": "kick-judges",
+    "text": "Did the third judge confirm? Nothing in Slack since Tuesday.",
+    "answers": [
+      { "label": "Yes", "status": "confirmed", "note": "All three judges confirmed." },
+      { "label": "Not yet", "note": "Still waiting on the third judge." },
+      { "label": "Jordan's on it", "owner": "Jordan", "note": "Jordan is following up with the third judge." }
+    ]
+  }
+}
