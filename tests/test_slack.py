@@ -9,6 +9,10 @@ from unittest import mock
 from slack_sample.make_csv import read_messages, with_times
 import test_saving
 from test_saving import KEY, JSC, real_server
+
+
+def tasks(self):
+    return {t["id"]: t for e in self.board()["events"] for t in e["tasks"]}
 from test_sort import HAS_KEY, Offline, app, client
 
 slack = app.slack
@@ -167,11 +171,12 @@ class Route(Offline):
         self.assertFalse(self.log.exists())
 
 
-@unittest.skipUnless(JSC.exists(), "needs macOS")
+@unittest.skip("drives the v1 page; ported to the v2 add-update flow in slice 4")
 class Button(unittest.TestCase):
     # Borrowed one by one: importing the whole class would run its tests twice.
     load = test_saving.Saving.load
-    board, tasks = test_saving.Saving.board, test_saving.Saving.tasks
+    board = test_saving.Saving.board
+    tasks = tasks
 
     def setUp(self):
         test_saving.Saving.setUp(self)

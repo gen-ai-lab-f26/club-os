@@ -180,6 +180,16 @@ There were no false flags in the 21 right long-chat sorts, or in 50 other sorts 
 | 2026-12-04 | Same command, after the fix for a second Slack pull | 75 passed, including 6 live tests |
 | 2026-12-04 | Same command, after automatic Slack, the wrong-room check and the cleaner screens | 91 passed, including 6 live tests |
 | 2026-12-04 | Same tests, after adding `SLACK_WINDOW_HOURS`, with some live tests turned off | 93 run: 89 passed, 4 live tests skipped |
+| 2026-12-04 | Same command, after v2 slices 1–2 (new overview and project page) | 104 run: 77 passed, including 2 live tests. 27 skipped on purpose, see below |
+
+**v2 slices 1–2, 2026-12-04.** The overview and project page from `SPEC_V2.md`, with the made-up sample club in [`seed.json`](./app/static/seed.json). The 19 page tests in [`tests/test_saving.py`](./tests/test_saving.py) run the page's real code in macOS's JavaScript engine. Every model answer in them is made up, and none of them call the model.
+
+- **Overview:** the cards came out in the order the code ranks them (No owner, Decision, Late), with the spotted project on top. When we made a fourth problem, the headline said 4 and only 3 cards showed. No card mentions how many times someone was asked.
+- **One tap:** assigning an owner, deciding, "Talk it over", "Sounds good", adding or waving off a spotted project and answering the question each changed the board, survived a refresh and could be undone.
+- **Project page:** the highlighted step, the red No owner chip, "Missed" with "Attendance only" for the Engage step, "Done" for finished steps, and the rules each event's steps cite.
+- **Slack:** the top bar shows the real time of the last read, at most once an hour unless tapped. It says "read", not "synced", because nothing is sorted into projects until slice 4. A Slack error changed nothing.
+- **Skipped on purpose:** 27 tests in `test_questions.py`, `test_misfiled.py` and `test_slack.py` that drive the v1 paste panel and Slack button. Two of them are live tests. They come back with Add update in slice 4. The backend tests in those files still ran.
+- **Screenshots:** we compared headless Chrome screenshots with the mocks by eye. No person has tried v2 yet.
 
 **Saving the board, 2026-12-03.** The tests in [`tests/test_saving.py`](./tests/test_saving.py) run the page's real code in macOS's JavaScript engine, not in a browser. Each refresh is a new process that starts with only what was saved.
 

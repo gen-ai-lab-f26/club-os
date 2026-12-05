@@ -1,6 +1,6 @@
 // Keeps the board in this browser. It never leaves this computer, and other browsers can't see it.
 const KEY = 'docket-board';
-const VERSION = 1; // raise this if the saved shape changes, so an old board isn't misread
+const VERSION = 2; // v2: projects and steps. Raise this if the saved shape changes, so an old board isn't misread
 
 export function readBoard() {
   try {

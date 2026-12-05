@@ -4,7 +4,16 @@ import unittest
 from datetime import date
 
 import test_saving
-from test_saving import JSC, KEY, paste
+from test_saving import JSC, KEY
+
+
+def paste(text):
+    """The v1 paste panel. Slice 4 replaces it with Add update."""
+    return [["click", "paste"], ["type", "source", "Board chat"], ["type", "chat", text], ["click", "sort"]]
+
+
+def tasks(self):
+    return {t["id"]: t for e in self.board()["events"] for t in e["tasks"]}
 from test_sort import app
 
 NOW = date(2026, 12, 2)
@@ -65,10 +74,11 @@ class Names(unittest.TestCase):
         self.assertEqual(result["updates"][0]["decision"]["title"], "Pay for the Friday mixer DJ")
 
 
-@unittest.skipUnless(JSC.exists(), "needs macOS")
+@unittest.skip("drives the v1 page; ported to the v2 add-update flow in slice 4")
 class Page(unittest.TestCase):
     setUp, load = test_saving.Saving.setUp, test_saving.Saving.load
-    board, tasks = test_saving.Saving.board, test_saving.Saving.tasks
+    board = test_saving.Saving.board
+    tasks = tasks
 
     def wrong_room(self, request):
         """The sorter files the mixer's new room under the GM."""

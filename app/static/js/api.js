@@ -1,10 +1,15 @@
 // Every "smart" call goes through this file. The rest of the app doesn't know how sorting works.
 import { keywordSort } from './keyword-sorter.js';
 import { STATUS } from './format.js';
-import { fullDetail } from './state.js';
 import { readCode } from './storage.js';
 
 export const SORTER_LABEL = 'Sorted by AI through OpenRouter';
+
+// A task's detail with what was added by hand. Same as the old state.js; slice 4 replaces both.
+function taskDetail({ detail, added }) {
+  if (!detail || !added) return detail || added || '';
+  return `${detail}${/[.!?。！？]$/.test(detail) ? '' : '.'} ${added}`;
+}
 
 const keyOf = (label) => Object.keys(STATUS).find((key) => STATUS[key].label === label);
 
@@ -18,7 +23,7 @@ function toRequest(text, events, now = null) {
       name: event.name,
       date: event.date || null,
       keywords: event.keywords || [],
-      tasks: event.tasks.map((t) => ({ id: t.id, name: t.task, status: STATUS[t.status].label, detail: fullDetail(t) })),
+      tasks: event.tasks.map((t) => ({ id: t.id, name: t.task, status: STATUS[t.status].label, detail: taskDetail(t) })),
     })),
   };
 }

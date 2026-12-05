@@ -8,7 +8,7 @@ const root = SETUP.root;
 
 function element(id) {
   const classes = new Set();
-  return { id, innerHTML: '', textContent: '', isConnected: true, focus() {}, setAttribute() {}, scrollIntoView() {},
+  return { id, innerHTML: '', textContent: '', hidden: id === 'shade' || id === 'toast', isConnected: true, focus() {}, setAttribute() {}, scrollIntoView() {},
     classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) },
     querySelector: () => ({ focus() {}, disabled: false, scrollTop: 0 }) };
 }
@@ -21,7 +21,7 @@ globalThis.console = { log: print, warn() {} };
 globalThis.AbortSignal = { timeout: () => null };
 globalThis.setTimeout = () => 0;
 globalThis.clearTimeout = () => {};
-globalThis.URL = function URL() {}; // only used to find data.json
+globalThis.URL = function URL(path) { this.path = path; }; // only used to find the JSON files
 globalThis.localStorage = {
   getItem: (key) => storage[key] ?? null,
   setItem(key, value) { if (SETUP.storageFull) throw new Error('QuotaExceededError'); storage[key] = value; },
@@ -30,7 +30,7 @@ globalThis.localStorage = {
 const answers = [...SETUP.answers];
 let request = null; // a sort this run has no answer for yet
 globalThis.fetch = async (url, options) => {
-  if (!options) return { json: async () => JSON.parse(readFile(root + '/data.json')) };
+  if (!options) return { json: async () => JSON.parse(readFile(root + '/' + url.path.split('/').pop())) };
   if (options.method === 'GET') return { ok: true, status: 200, json: async () => ({ on: SETUP.slack }) };
   if (!answers.length) { request = options.body; return new Promise(() => {}); }
   const answer = answers.shift();
@@ -51,11 +51,6 @@ const actions = {
   },
   async move(index, to) { listeners.change.forEach((f) => f({ target: { value: to, dataset: { move: String(index) } } })); },
   async type(id, value) { listeners.input.forEach((f) => f({ target: { id, value, dataset: {} } })); },
-  async addEvent(name, date) {
-    if (!html().includes('data-setup-event')) throw new Error('No form for the first events');
-    const fields = { input: { value: name }, '[type="date"]': { value: date } };
-    listeners.submit.forEach((f) => f({ preventDefault() {}, target: { dataset: { setupEvent: '' }, querySelector: (s) => fields[s] } }));
-  },
   // Types into a form found by its data attribute, then submits it.
   async submit(name, value, text) {
     const attribute = value ? `data-${name}="${value}"` : `data-${name}`;
@@ -76,5 +71,5 @@ for (const [name, ...values] of SETUP.steps) {
   await tick();
 }
 const text = (id) => (elements[id]?.innerHTML || '').replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
-print('RESULT' + JSON.stringify({ request, storage, html: elements.view.innerHTML, view: text('view'), sheet: text('sheet'), sidebar: text('slack') + ' ' + text('srcline'), panel: elements.sheet?.innerHTML || '',
-  toast: text('toast'), date: elements.today.textContent, panelOpen: elements.sheet?.classList.contains('on') || false }));
+print('RESULT' + JSON.stringify({ request, storage, html: elements.view.innerHTML, view: text('view'), side: text('side'), top: text('top'),
+  dlg: text('dlg'), toast: text('toast'), modalOpen: !document.getElementById('shade').hidden }));
