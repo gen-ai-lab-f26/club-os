@@ -221,10 +221,33 @@ WECHAT = re.compile(
     r"(?:上午|下午|晚上|凌晨|中午)?\s*\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?)\s*$")
 
 
+# WeChat copied from a phone: the name on one line, "2026年12月1日 22:12" on the next, then the message.
+STAMP = re.compile(r"^(?:\d{4}年\d{1,2}月\d{1,2}日|\d{4}[/-]\d{1,2}[/-]\d{1,2})\s+\d{1,2}:\d{2}(?::\d{2})?$")
+
+
+def stacked_chat(lines, stamps):
+    """A chat where each message is three lines or more: who, when, then what they said."""
+    messages = []
+    for i, line in enumerate(lines):
+        if i in stamps:
+            continue
+        if i + 1 in stamps:
+            messages.append({"time": lines[i + 1], "who": line, "text": ""})
+        elif messages:
+            messages[-1]["text"] = (messages[-1]["text"] + "\n" + line).strip()
+        else:
+            messages.append({"time": "", "who": "", "text": line})
+    return [dict(message, id=i) for i, message in enumerate(messages, 1)]
+
+
 def parse_chat(text):
     """Split a chat into numbered messages with a sender and a time."""
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     brackets = any(BRACKET.match(line) for line in lines)
+    # A line that is only a date and a time, under a line that isn't one, is a name and its stamp.
+    stamps = {i for i in range(1, len(lines)) if STAMP.match(lines[i]) and not STAMP.match(lines[i - 1])}
+    if stamps and not brackets:
+        return stacked_chat(lines, stamps)
     headers = [WECHAT.match(line) for line in lines]
     # Only trust the WeChat shape if the chat starts with it or the headers carry a date.
     # Otherwise "meet at 7:00" would look like a person called "meet at".
