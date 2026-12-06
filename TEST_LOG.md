@@ -158,9 +158,22 @@ There were no false flags in the 21 right long-chat sorts, or in 50 other sorts 
 - **What we changed:** when a chat says an open decision is confirmed or done, the decision now says "The chat may have settled this", shows the quote and offers one button, such as **Mark confirmed**. The president still makes the call, and can undo it. If a later chat casts doubt, the offer goes away.
 - **How we checked the fix:** we replayed the AI's saved answer from the first run through the page's code. The offer appeared with Ivy's message, the button confirmed the speaker, and Undo brought the decision back. The offer also appeared in every later run of check 3. Nobody has tried it in a browser yet.
 
+**A second one, from a real chat (2026-12-06).**
+
+- **What broke:** the first real chat we tried was read as 243 anonymous lines. It is 81 WeChat messages between one of our own clubs' event lead and operations lead about booking a room, copied from a phone. That copy puts the name on one line, the date and time on the next, and the message under it. Docket only knew the shape with the name and time on one line, so every name and every date became a "message" of its own, and no message had a sender.
+- **How we found it:** by pasting the real chat. Every made-up chat in our tests was in a shape we had written ourselves. The real chat stays out of this repo.
+- **What we changed:** `parse_chat` in `app.py` now reads the name / date / message shape, and the page recognises it as a chat. Without that, Add update would have sent all 243 lines as the president's own note.
+- **How we checked the fix:** the same real chat now reads as 81 messages, all 81 with a sender and a time, from 2 people, Nov 26 to Dec 4. Three tests in [`tests/test_add_update.py`](./tests/test_add_update.py) check the shape with a made-up chat, and the older WeChat test still passes. We have **not** sorted the real chat with the live model yet, so we don't know how well Docket reads its content.
+
 ## 5. Known limits
 
 *What it still can't do, or does badly. Say it before someone else finds it.*
+
+- **It can't see pictures.** A copied chat only says a picture was there. In the real chat above, 8 of 81 messages were pictures, and one of them was the email that confirmed the room. The review now says how many pictures it couldn't read and asks the president to add anything that matters as a line of their own. It doesn't read them.
+- **Nothing is sent.** After a decision that came from a chat, Docket shows a drafted reply to copy. The president still pastes it where the question came from. Assigning an owner or tapping "Sounds good" only writes down what Docket would do.
+- **Only Slack remembers what was reviewed.** Paste the same chat twice and the review offers the same changes twice. Nothing changes until Apply, so the cost is a second look, not a wrong board.
+- **Meeting notes are read like any other text.** The spec's flag for "decided in the meeting, never shared in Slack" isn't built.
+- **A new project found in a chat waits behind the one already suggested.** The overview shows one suggestion at a time.
 
 ## 6. Code checks (synthetic)
 
@@ -182,6 +195,7 @@ There were no false flags in the 21 right long-chat sorts, or in 50 other sorts 
 | 2026-12-04 | Same tests, after adding `SLACK_WINDOW_HOURS`, with some live tests turned off | 93 run: 89 passed, 4 live tests skipped |
 | 2026-12-04 | Same command, after v2 slices 1–2 (new overview and project page) | 104 run: 77 passed, including 2 live tests. 27 skipped on purpose, see below |
 | 2026-12-05 | Same command, after v2 slice 3 (New project and `/api/breakdown`) | 125 run: 98 passed, including 3 live tests. The same 27 skipped on purpose |
+| 2026-12-06 | Same tests, after v2 slice 4 (Add update). Run in a Linux sandbox that has no FastAPI and no macOS: Starlette stood in for FastAPI, and Node for the JavaScript engine | 145 run: 115 passed. 30 skipped: the same 27, and the 3 live tests, because the sandbox has no key. **Not yet run on a Mac with the real ones** |
 
 **v2 slices 1–2, 2026-12-04.** The overview and project page from `SPEC_V2.md`, with the made-up sample club in [`seed.json`](./app/static/seed.json). The 19 page tests in [`tests/test_saving.py`](./tests/test_saving.py) run the page's real code in macOS's JavaScript engine. Every model answer in them is made up, and none of them call the model.
 
@@ -191,6 +205,16 @@ There were no false flags in the 21 right long-chat sorts, or in 50 other sorts 
 - **Slack:** the top bar shows the real time of the last read, at most once an hour unless tapped. It says "read", not "synced", because nothing is sorted into projects until slice 4. A Slack error changed nothing.
 - **Skipped on purpose:** 27 tests in `test_questions.py`, `test_misfiled.py` and `test_slack.py` that drive the v1 paste panel and Slack button. Two of them are live tests. They come back with Add update in slice 4. The backend tests in those files still ran.
 - **Screenshots:** we compared headless Chrome screenshots with the mocks by eye. No person has tried v2 yet.
+
+**v2 slice 4, Add update, 2026-12-06.** The one box and the review from `SPEC_V2.md`. It reuses `POST /api/sort` unchanged, apart from the new chat shape in section 4. The 17 page tests in [`tests/test_add_update.py`](./tests/test_add_update.py) run the page's real code against the real `/api/sort`, with a made-up answer in place of the model's. **The live model has not run through these screens yet.**
+
+- **Nothing changes until Apply:** the review showed 6 changes for a made-up 10-message chat, each with its project, the step in bold, a before and after line such as "Tentative → Confirmed", and the message it came from. 3 messages of small talk were marked skipped. Closing the review saved nothing. Apply changed the steps, kept the words behind each new status, and Undo put everything back. One change left out stayed out.
+- **Unsure becomes a question:** two rooms for the interviews showed as "Two answers" with a tap for each and "Not sure yet". Untouched, the step went to Asked and said which two. It never picked one.
+- **A decision from a chat:** a $240 catering quote became a Decision card with three options and "By Mon", from the deadline the server read out of "by Monday noon". Deciding showed the drafted reply with **Copy reply**. No request left the page.
+- **Wrong project:** when the made-up model filed a kickoff room under the GM, the server's check showed in the review, and "Move it there" put it on the kickoff's room step.
+- **A typed line is the president's own:** text with no names or times is sent as lines from "You", which the sorter is told to trust. A pasted chat is sent as it is.
+- **Slack goes through the same review:** a read never changes the board. The top bar offers "Review 10 new", the review names the channel Docket can't read, and after Apply only messages it hasn't shown before come back.
+- **In a browser:** headless Chrome, driven step by step against the real `app.py` with the same made-up model answer and a made-up Slack read: the box, the review, the picked answer, the new Decision card, the copied reply (read back from the clipboard) and Undo. No errors in the console. Compared with the rest of v2 by eye. **No person has tried it yet.**
 
 **v2 slice 3, New project, 2026-12-05.** `POST /api/breakdown` and the modal from `design/mocks/new-project.html`. The 10 tests in [`tests/test_breakdown.py`](./tests/test_breakdown.py) check the server, and 11 in [`tests/test_new_project.py`](./tests/test_new_project.py) check the modal through the page's real code. All but one use made-up model answers.
 
