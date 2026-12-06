@@ -1,12 +1,14 @@
 // Draws the page and connects clicks, typing and keys to board.js.
 import * as board from './board.js';
-import { esc } from './format.js';
-import { slackReady, pullSlack, breakDown } from './api.js';
+import { esc, timeStamp } from './format.js';
+import { slackReady, pullSlack, breakDown, sortUpdate } from './api.js';
 import { sidebarHtml, topHtml } from './view-shell.js';
 import { overviewHtml } from './view-overview.js';
 import { projectHtml } from './view-project.js';
 import { rulesHtml, settingsHtml } from './view-pages.js';
 import { newProjectHtml } from './view-new-project.js';
+import { updateHtml, replyHtml } from './view-update.js';
+import { changesFrom, projectsForSort, asChat } from './update.js';
 import { readBoard, writeBoard, onOtherTab, saveCode } from './storage.js';
 
 const { state } = board;
@@ -58,10 +60,14 @@ function showModal(html, focus = 'button') {
 
 function closeModal() {
   breakRun += 1; // a breakdown that's still running is no longer wanted
+  updateRun += 1; // and neither is an update that's still being read
   $('shade').hidden = true;
   $('dlg').innerHTML = '';
+  $('dlg').classList.remove('wide');
   state.picking = null;
   state.draft = null;
+  state.update = null;
+  state.reply = null;
   if (opener?.isConnected) opener.focus();
 }
 
@@ -99,29 +105,30 @@ function go(page) {
 }
 
 // ---------- Slack ----------
-// Reads only, never posts. Sorting what it reads into projects comes with Add update (slice 4),
-// so for now the messages wait in slackInbox and the top bar shows when they were read.
+// Reads only, never posts. What it reads waits in slackInbox until the president reviews it in
+// Add update: the top bar offers "Review N new", and nothing changes before that review.
 
 const HOUR = 36e5;
 let slackRun = 0;
 
-async function syncSlack() {
+async function syncSlack(asked = false) {
   if (!state.slackOn || state.slackBusy) return;
   const run = ++slackRun;
   state.slackBusy = true;
   state.slackError = '';
   $('top').innerHTML = topHtml();
   try {
-    const { text, links, channels, missing } = await pullSlack();
+    const pulled = await pullSlack();
     if (run !== slackRun) return;
     state.slackAt = Date.now();
-    state.slackInbox = { text, links, channels, missing };
+    state.slackInbox = board.keepNewSlack(pulled);
   } catch (error) {
     if (run !== slackRun) return;
     state.slackError = error.message || 'Slack couldn\'t be read.';
   }
   state.slackBusy = false;
   render();
+  if (asked && !state.slackError && !state.slackInbox?.text) toast('Nothing new in Slack.');
 }
 
 // One tap on a card. Every answer can be undone from the toast.
@@ -145,6 +152,29 @@ function act(value) {
   if (!$('shade').hidden) closeModal();
   render();
   toast(message, true);
+  if (action === 'decide') offerReply(project, step, Number(extra));
+}
+
+// A decision that came from a chat has a drafted reply. Docket shows it and never sends it.
+function offerReply(project, step, index) {
+  const decision = board.findStep(project, step)?.decision;
+  const draft = decision?.options[index]?.draft;
+  if (!draft) return;
+  state.reply = { to: decision.asker || '', text: draft, project, error: '' };
+  showModal(replyHtml(state.reply), '#reply-text');
+}
+
+async function copyReply() {
+  const reply = state.reply;
+  if (!reply) return;
+  try {
+    await navigator.clipboard.writeText(reply.text);
+  } catch {
+    reply.error = 'Your browser wouldn\'t copy it. Select the text and copy it yourself.';
+    return showModal(replyHtml(reply), '#reply-text');
+  }
+  closeModal();
+  toast('Copied. Paste it where the question came from.');
 }
 
 function oneTap(change) {
@@ -158,6 +188,7 @@ function oneTap(change) {
 // ---------- New project ----------
 
 let breakRun = 0;
+let updateRun = 0;
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 const LINE_MS = 700; // how long each thinking line runs, as in the mock
 
@@ -237,6 +268,84 @@ function addProject() {
   toast(`${project.name} added.`, true);
 }
 
+// ---------- Add update ----------
+// One box for a pasted chat, meeting notes or a typed line. The server sorts it into projects,
+// the review shows every change next to the words behind it, and only Apply changes the board.
+
+// Redrawing the review must not jump either column back to the top.
+const SCROLLERS = ['.msgs', '.revchanges'];
+
+function drawUpdate(focus) {
+  const at = SCROLLERS.map((part) => $('dlg').querySelector(part)?.scrollTop || 0);
+  showModal(updateHtml(state.update), focus);
+  $('dlg').classList[state.update.phase === 'review' ? 'add' : 'remove']('wide');
+  SCROLLERS.forEach((part, i) => { const column = $('dlg').querySelector(part); if (column) column.scrollTop = at[i]; });
+}
+
+const newUpdate = (from) => ({ phase: 'form', from, text: '', error: '', line: 0, changes: [], messages: [], notice: '', missing: [] });
+
+function openUpdate() {
+  state.update = newUpdate('your update');
+  drawUpdate('#up-text');
+}
+
+async function readUpdate(text, from) {
+  const u = state.update;
+  if (!text.trim()) {
+    u.error = 'Paste or type something first.';
+    return drawUpdate('#up-text');
+  }
+  const run = ++updateRun;
+  Object.assign(u, { phase: 'reading', from, error: '', line: 0 });
+  drawUpdate();
+  const asked = sortUpdate(asChat(text.trim(), timeStamp()), projectsForSort(state.projects), board.boardToday())
+    .then((result) => ({ result }), (error) => ({ error }));
+  for (let line = 1; line < 3; line += 1) {
+    await wait(LINE_MS);
+    if (run !== updateRun) return;
+    u.line = line;
+    drawUpdate();
+  }
+  const { result, error } = await asked;
+  if (run !== updateRun) return;
+  if (error) {
+    Object.assign(u, { phase: 'form', error: error.message });
+    return drawUpdate('#up-text');
+  }
+  Object.assign(u, { phase: 'review', changes: changesFrom(result, state.projects), messages: result.messages || [],
+    notice: result.notice || '' });
+  drawUpdate();
+}
+
+// What Slack brought in goes through the same review.
+function reviewSlack() {
+  const inbox = state.slackInbox;
+  if (!inbox?.text) return;
+  state.update = { ...newUpdate('Slack'), missing: inbox.missing || [] };
+  readUpdate(inbox.text, 'Slack');
+}
+
+function applyUpdate() {
+  const u = state.update;
+  if (!u || u.phase !== 'review') return;
+  const count = u.changes.some((c) => c.on) ? board.applyUpdate(u.changes, u.from === 'Slack' ? 'Slack' : 'Your update') : 0;
+  if (u.from === 'Slack') board.markSlackSeen(); // reviewed, so the next read only brings what's new
+  closeModal();
+  render();
+  toast(count ? `Updated ${count} thing${count === 1 ? '' : 's'}.` : 'Nothing changed.', Boolean(count));
+}
+
+// "Move it there": the wrong-event check found a better home for this change.
+function moveChange(index) {
+  const change = state.update?.changes[Number(index)];
+  const to = change && board.findProject(change.check?.event_id);
+  if (!to) return;
+  const same = to.steps.find((s) => s.title.toLowerCase() === change.title.toLowerCase());
+  Object.assign(change, { project: to.id, projectName: to.short || to.name, step: same ? same.id : null,
+    before: same ? change.before : null, check: null });
+  drawUpdate();
+}
+
 // One entry per data-* attribute on a button. `value` is the attribute's value.
 const clicks = {
   go,
@@ -257,7 +366,19 @@ const clicks = {
   npBack() { breakRun += 1; Object.assign(state.draft, { phase: 'form', error: '' }); drawDraft('#np-name'); },
   delStep(value) { state.draft.steps.splice(Number(value), 1); drawDraft(); },
   npAdd: addProject,
-  addUpdate() { toast('Coming in the next build.'); },
+  addUpdate: openUpdate,
+  upRead() { readUpdate(state.update.text, 'your update'); },
+  upSlack: reviewSlack,
+  upBack() { updateRun += 1; Object.assign(state.update, { phase: 'form', error: '' }); drawUpdate('#up-text'); },
+  upToggle(value) { const change = state.update.changes[Number(value)]; change.on = !change.on; drawUpdate(); },
+  upPick(value) {
+    const [index, choice = ''] = value.split('|');
+    state.update.changes[Number(index)].picked = choice || null;
+    drawUpdate();
+  },
+  upMove: moveChange,
+  upApply: applyUpdate,
+  copyReply,
   startOver() { state.confirmClear = true; render(); },
   keep() { state.confirmClear = false; render(); },
   clear(value) {
@@ -270,7 +391,7 @@ const clicks = {
   },
   close: closeModal,
   panel(value) { state.panel = value; render(); },
-  sync: syncSlack,
+  sync() { syncSlack(true); },
 };
 
 // ---------- events ----------
@@ -289,6 +410,8 @@ document.addEventListener('input', (e) => {
   const { id, value, dataset } = e.target;
   if (id === 'code') saveCode(value);
   if (state.draft && DRAFT_FIELDS[id]) state.draft[DRAFT_FIELDS[id]] = value;
+  if (state.update && id === 'up-text') state.update.text = value;
+  if (state.reply && id === 'reply-text') state.reply.text = value;
   if (state.draft && dataset.stepTitle !== undefined) state.draft.steps[Number(dataset.stepTitle)].title = value;
 });
 
