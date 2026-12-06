@@ -1,45 +1,53 @@
 # INTENT.md, One-Page Product Brief
 
-**Product** Docket · **Team** Zhizhe (Sophie) Jin, Eason (Yi) Wang · **Product Page** Pending GitHub Pages setup
+**Product** Docket · **Team** Zhizhe (Sophie) Jin, Eason (Yi) Wang · **Product Page** https://gen-ai-lab-f26.github.io/club-os/ (not live yet)
 
 ## 1. Who is it for?
-- **The person.** A student club president whose events are scattered across group chats, especially big WeChat groups that mix Chinese and English.
-- **How we'll reach them to test.** Two or three presidents each try Docket in person on our laptop, in one 15-minute session with no coaching. We click Start over between people.
+- **The person.** The president of an NYU student club that runs through an e-board. Our first two users are on the team: Eason is a president of a club whose e-board works in Slack, and Sophie is president of a club whose e-board works in WeChat.
+- **How we'll reach them to test.** Two or three NYU club presidents outside the team each try Docket in person on our laptop, in one 15-minute session with no coaching. We click Start over between people.
 
 ## 2. Their workflow today, and with our product
-- **Today.** The president scrolls through long group chats to work out what changed for each event, who is waiting on them and what is still open. Then they keep it in their head or retype it somewhere else.
-- **With Docket.** The president pastes the whole chat. Docket sorts it into events such as a GM, a mixer or a case comp, skips the small talk and updates each task. Every task is Not started, Asked, Confirmed, Done or Needs you. Decisions come with the original quote, two or three options and a drafted reply.
+- **Today.** Work passes between e-board members in chat threads and the weekly meeting, and it drops at the hand-off. Nobody owns posting the room. A decision said aloud in the meeting never reaches the person who needs it. The president finds out late and chases. In two weeks of one club's real Slack, the room hand-off slipped three times, one recap video took five follow-ups over twelve days, and marketing posted the wrong food details. In the other club, venue details for a Halloween event reached the president late, the venue ran over budget and the team improvised a backup.
+- **With Docket.** The club's work sits on one board of projects, each a list of steps with a date, an owner and a status. The overview shows at most three things that need the president, ranked by code: a step with no owner, a decision, or something late. Each comes with an offer the president takes in one tap, such as "Make Priya the owner", and can undo. For a new project, Docket drafts the steps, and each step cites a club rule or a past project.
+- **Status on Dec 6.** The overview, one-tap actions, project pages and New project run on a made-up sample club. Sorting a pasted chat into the board runs in the backend and is what our six checks test, but it isn't connected to the new screens yet.
 
 ## 3. Our core claim
-After pasting a day of group chat, a president can tell what changed and what needs them faster with Docket than by scrolling or reading a plain AI chat's answer. We haven't tested this with presidents yet.
+From the same week of club messages, a president finds every hand-off that needs them, and settles each in one tap, faster with Docket than by scrolling the chats or reading a plain AI chat's answer. We haven't tested this with presidents yet.
 
 ## 4. Why not just use a plain AI chat?
-Accuracy is not the reason. In our first five checks, a plain prompt to the same model scored 23 of 23 and Docket scored 22 of 23. A later version of Docket scored 21.
+Accuracy is not the reason. On our five single-chat checks, a plain prompt to the same model scored 23 of 23 and Docket scored 22 of 23.
 
-Docket's case is memory and a shorter read. Each paste updates the same board, and each change shows the message that proves it. We tested this with a two-day chat, where the plain prompt saw only the second day, like a fresh AI chat. Both found the two real changes. Docket showed 1 piece of old news as new in 122 words, and the plain answer showed 3 in 329 words. This isn't reliable yet. In 20 repeat runs, Docket left out all the old news 10 times.
+Docket's case is what a chat can't do.
+- **It remembers.** Each update lands on the same board. In our two-day check, Docket reported only the two real changes, in 96 words. The plain prompt, which like a fresh chat saw only day 2, repeated four pieces of old news in 311 words. Earlier versions were less reliable here, so we treat this as promising, not proven.
+- **Code covers the model's slips.** Code ranks what needs the president. It drops any suggested step whose source doesn't exist, and flags a room that may sit under the wrong event. In 30 sorts of one long chat the model misfiled a room 9 times, and the flag caught all 9. That is a best case, because we wrote the rule after seeing the mistake.
+- **It changes the board.** A chat answers. Docket's offer assigns the owner or records the decision, with the quote that proves it and an Undo.
 
 ## 5. Where a person checks the AI
-The president reviews how every message was sorted, moves any that are wrong and applies the result. Nothing on the board changes before that. Only the president can close a decision. If two messages disagree on a fact, such as the room, the task stays Asked and shows both quotes. Docket never sends anything. The president edits and copies each reply.
+Nothing changes without the president. Every card is an offer, and nothing happens until they tap it. A chat update shows each proposed change next to the message behind it, and applies only after review. If two messages disagree on a fact, such as the room, Docket shows both and leaves it open. AI-drafted steps show their source and can be renamed or deleted before the project is added. Docket never sends anything to anyone.
 
 ## 6. What one run costs
-- **Cost per run.** About $0.0003 on average across our first five checks, against about $0.0007 for the plain prompt. The checks had 8 to 40 messages, so a longer chat will cost more.
-- **Speed.** About 1.5 seconds on average, against about 6 seconds for the plain prompt.
-- **How we measured it.** We ran each check once with DeepSeek V4.1 Flash, added up the cost OpenRouter reported and divided by five. The full results are in [`TEST_LOG.md`](./TEST_LOG.md).
+- **Sorting a chat.** About $0.0003 to $0.002 per run. Five checks of 8 to 40 messages averaged $0.0006 in our latest run, and 36 Slack messages averaged $0.0018 and 8 seconds.
+- **Drafting a project's steps.** About $0.0002 and 1 to 2 seconds.
+- **How we measured it.** DeepSeek V4.1 Flash through OpenRouter, using the cost OpenRouter reports for each run. The full results are in [`TEST_LOG.md`](./TEST_LOG.md).
+- **Per president.** One sort a day over a 15-week semester is 105 runs, or about $0.20 in model cost. Our price idea, $40 per club per semester, is untested. We ask each outside tester what they would pay.
 
 ## 7. Your first 50 users
-Start with presidents of NYU student clubs that run on WeChat. Ask each early tester to introduce one other president, then demo Docket at a club leadership meeting if there's interest.
+1. The presidents we already know, starting with the co-presidents of Eason's club.
+2. NYU's [300+ all-university clubs](https://www.nyu.edu/content/nyu/en/life/student-life/getting-involved/clubs-and-organizations.html). Each club's leaders can be reached through NYU Engage, and we ask the student activities office to share Docket with club presidents.
+3. School-based clubs, starting with Stern's Inter-Club Council.
+4. Referral: each president who keeps using Docket introduces one more.
 
 ## 8. Not building (yet)
-- Automatic posting or messaging
+- Sending messages or reminders. Docket's follow-ups are shown, not sent
 - Automatic import from WeChat or email
-- Slack for real clubs. For now Docket reads only a test workspace with made-up messages. It reads the last 24 hours by default when the page opens, at most once an hour, and changes nothing until the president applies it
+- Slack for real clubs. Docket reads only a test workspace with made-up messages, with read-only access
 - Reading screenshots
 - Room reservations or reimbursement processing
-- Accounts or a board shared with the e-board
-
-The board is saved only in the browser where it was made, so it doesn't follow the president to another device.
+- Accounts or a board shared with the e-board. The board is saved only in the browser where it was made
 
 ## 9. Riskiest assumption
-**First, the habit.** Presidents may not paste their chats every day. If they stop, the board goes out of date and Docket is no better than scrolling. The daily habit is not tested yet because of time. Next, we'll ask two or three presidents to use it for three days without reminders and count the days they paste.
+**First, follow-through.** A tap in Docket changes the board, but nobody else hears about it, because Docket doesn't send anything yet. If the new owner never finds out, the hand-off still drops.
 
-**Second, model accuracy.** A cheap model may miss or misplace an update in a long, messy chat. One version we dropped put a new room on the wrong event in 4 of 10 runs. Our chats so far are all made up, so we still need to see how Docket handles the way real clubs talk.
+**Second, the habit.** The board is only as fresh as the last update. If presidents stop pasting chats, it goes out of date, like the shared spreadsheet one of our clubs kept forgetting to update. Not tested yet. Next, two or three presidents use it for three days without reminders, and we count the days they update it.
+
+**Third, real chats.** Every chat we've tested is made up. A cheap model may misplace an update in the way real clubs talk, especially in mixed Chinese and English.
