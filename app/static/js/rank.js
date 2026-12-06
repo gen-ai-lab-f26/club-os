@@ -35,7 +35,7 @@ export function cardKind(step, today) {
 
 // The day a card is about: the event's date for an event, else when the step is due.
 function cardDay(project, step, kind) {
-  if (kind === 'decision') return 'By ' + shortDay(step.due, project.today);
+  if (kind === 'decision') return step.due ? 'By ' + shortDay(step.due, project.today) : '';
   if (kind === 'late') return '';
   const day = project.type === 'event' && project.when?.date ? project.when.date : step.due;
   return shortDay(day, project.today);
