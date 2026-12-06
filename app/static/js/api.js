@@ -122,6 +122,33 @@ export async function sortChat(text, events, now) {
 }
 
 /**
+ * Sort an update (a pasted chat, meeting notes, a typed note or what Slack brought in) into the
+ * board's projects. `events` comes from projectsForSort() in update.js.
+ *
+ * Resolves to the server's answer: { source, notice, updates, new_events, dates, skipped, messages }.
+ * The server checks every quote against the chat and falls back to keyword rules itself, so this
+ * only rejects when the server can't be reached or refuses. Nothing on the board changes here.
+ */
+export async function sortUpdate(text, events, now) {
+  let response;
+  let body;
+  try {
+    response = await fetch('/api/sort', {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify({ text, events, now }),
+      signal: AbortSignal.timeout(70000), // the server makes up to two 30-second requests
+    });
+    body = await response.json();
+  } catch {
+    throw new Error('Docket\'s server couldn\'t be reached. Nothing was changed.');
+  }
+  if (response.status === 401) throw Object.assign(new Error(`${body.detail} Add it in Settings.`), { needsCode: true });
+  if (!response.ok) throw new Error(typeof body.detail === 'string' ? body.detail : 'That couldn\'t be read. Nothing was changed.');
+  return body;
+}
+
+/**
  * Break a new project into steps. Resolves to { type, steps, source, notice }, where source is
  * "ai" or "template". The server checks every step's source and falls back to a template itself,
  * so this only rejects when the server can't be reached or refuses.
