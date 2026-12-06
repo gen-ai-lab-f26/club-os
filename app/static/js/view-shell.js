@@ -44,13 +44,15 @@ export function topHtml() {
     <div class="topright">${syncHtml()}<button class="btn dark" data-add-update>+ Add update</button></div>`;
 }
 
-// "Slack read 9:02", the real time of the last read. Tapping it reads again.
-// It says "read", not "synced", until Add update sorts what was read into projects (slice 4).
+// "Slack read 9:02", the real time of the last read. Tapping it reads again. Messages that are
+// still waiting for a review are offered right next to it: "Review 9 new".
 function syncHtml() {
   if (!state.slackOn) return '<span class="sync off"><i></i>Slack not connected</span>';
   if (state.slackBusy) return '<span class="sync busy" role="status"><i></i>Reading Slack…</span>';
   if (state.slackError) return `<button class="sync err" data-sync title="${esc(state.slackError)}"><i></i>Slack couldn't be read. Try again</button>`;
+  const waiting = state.slackInbox?.text ? state.slackInbox.count || 1 : 0;
+  const review = waiting ? `<button class="sync new" data-up-slack title="Review what Slack brought in">Review ${waiting} new</button>` : '';
   return state.slackAt
-    ? `<button class="sync" data-sync title="Read Slack again"><i></i>Slack read ${esc(clockOf(state.slackAt))}</button>`
+    ? `<button class="sync" data-sync title="Read Slack again"><i></i>Slack read ${esc(clockOf(state.slackAt))}</button>${review}`
     : '<button class="sync off" data-sync><i></i>Slack not read yet</button>';
 }
