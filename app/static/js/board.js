@@ -310,8 +310,9 @@ function applyStep(project, change, from) {
 
 const STATUS_WORD = { not_started: 'not started', asked: 'asked', tentative: 'tentative', confirmed: 'confirmed', done: 'done' };
 
-function spotFrom(change, from) {
-  const steps = change.steps.map((s) => ({
+// The steps a chat found for a project that isn't on the board yet.
+function stepsFound(change, from) {
+  return change.steps.map((s) => ({
     title: s.title,
     status: s.status === 'needs_you' ? 'not_started' : s.status,
     note: s.note,
@@ -320,6 +321,10 @@ function spotFrom(change, from) {
     ...(s.status === 'needs_you' && s.decision ? { decision: decisionFrom(s.decision, s.note, s.quotes[s.quotes.length - 1]) } : {}),
     ...(s.quotes.length ? { proof: proofOf(s.quotes[s.quotes.length - 1], from) } : {}),
   }));
+}
+
+function spotFrom(change, from) {
+  const steps = stepsFound(change, from);
   const said = lastQuote(change);
   return {
     id: 'spot-' + state.nextId++,
@@ -340,6 +345,16 @@ export function applyUpdate(changes, from = 'your update') {
   let count = 0;
   for (const change of changes) {
     if (!change.on) continue;
+    if (change.kind === 'project' && change.direct) {
+      // The president named this project in the review, so it goes straight onto the board.
+      const steps = stepsFound(change, from);
+      const added = addProject({ name: change.name, type: guessType(change.name), note: `From ${from.toLowerCase()}`,
+        when: change.date ? { kind: 'deadline', date: change.date } : { kind: 'asap' }, steps });
+      added.steps.forEach(touch);
+      log(added.id, `${from}: added ${change.name} with ${steps.length} step${steps.length === 1 ? '' : 's'}.`);
+      count += 1;
+      continue;
+    }
     if (change.kind === 'project') {
       state.spotted.push(spotFrom(change, from));
       log(null, `${from}: spotted ${change.name}.`);
