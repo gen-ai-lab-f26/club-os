@@ -1,6 +1,6 @@
 # INTENT.md, One-Page Product Brief
 
-**Product** Docket · **Team** Zhizhe (Sophie) Jin, Eason (Yi) Wang · **Product Page** https://gen-ai-lab-f26.github.io/club-os/ (not live yet)
+**Product** Docket · **Team** Zhizhe (Sophie) Jin, Eason (Yi) Wang · **Product Page** https://gen-ai-lab-f26.github.io/club-os/
 
 ## 1. Who is it for?
 - **The person.** The president of an NYU student club that runs through an e-board. Our first two users are on the team: Eason is a president of a club whose e-board works in Slack, and Sophie is president of a club whose e-board works in WeChat.
@@ -29,6 +29,7 @@ Nothing changes without the president. Every card is an offer, and nothing happe
 - **Sorting a chat.** About $0.0003 to $0.002 per run. Five checks of 8 to 40 messages averaged $0.0006 in our latest run, and 36 Slack messages averaged $0.0018 and 8 seconds.
 - **Drafting a project's steps.** About $0.0002 and 1 to 2 seconds.
 - **How we measured it.** DeepSeek V4.1 Flash through OpenRouter, using the cost OpenRouter reports for each run. The full results are in [`TEST_LOG.md`](./TEST_LOG.md).
+- **50 users, per month.** One sort a day each is 1,500 runs, about $2.70 in model cost at $0.0018 a run. Hosting is one always-on [Render](https://render.com/pricing) Starter web service at $7. There is no database, because the board is saved in the browser. About $10 a month in all, or $0.20 per president. We haven't load-tested one instance with 50 people.
 - **Per president.** One sort a day over a 15-week semester is 105 runs, or about $0.20 in model cost. Our price idea, $40 per club per semester, is untested. We ask each outside tester what they would pay.
 
 ## 7. Your first 50 users
@@ -50,4 +51,4 @@ Nothing changes without the president. Every card is an offer, and nothing happe
 
 **Second, the habit.** The board is only as fresh as the last update. If presidents stop pasting chats, it goes out of date, like the shared spreadsheet one of our clubs kept forgetting to update. Not tested yet. Next, two or three presidents use it for three days without reminders, and we count the days they update it.
 
-**Third, real chats.** Every chat we've tested is made up. A cheap model may misplace an update in the way real clubs talk, especially in mixed Chinese and English.
+**Third, real chats.** We have read one real chat, and it broke Docket twice (see [`TEST_LOG.md`](./TEST_LOG.md), section 4). Every other chat we tested is made up. A cheap model may still misplace an update in the way real clubs talk, especially in mixed Chinese and English.
