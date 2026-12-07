@@ -1,9 +1,9 @@
-# [Product name]
+# Docket
 
-> **One line:** [Who is it for, and what job does it do for them?]
+> **One line:** For club presidents: Docket shows the few things across your club's projects that need you, and settles each in one tap.
 
-- **Team:** [Names]
-- **Product Page:** `https://gen-ai-lab-f26.github.io/[your-repo]/`
+- **Team:** Zhizhe (Sophie) Jin, Eason (Yi) Wang
+- **Product Page:** https://gen-ai-lab-f26.github.io/club-os/
 - **Live app or demo:** [Link, if you have one]
 
 ## Start here
