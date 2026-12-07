@@ -10,9 +10,13 @@ const SORT_STATUS = { not_started: 'Not started', asked: 'Asked', tentative: 'As
 
 export const isOpenDecision = (step) => Boolean(step.decision) && step.decision.chosen === undefined;
 
+// A project the president has just named in the review, so the chat can be read again with it in
+// mind. It isn't on the board until they apply.
+export const NEW_PROJECT = 'new-project';
+
 // The board the way POST /api/sort wants it: projects as events, steps as tasks.
-export function projectsForSort(projects) {
-  return projects.map((p) => ({
+export function projectsForSort(projects, named = '') {
+  const board = projects.map((p) => ({
     id: p.id,
     name: p.name,
     date: p.when?.date || null,
@@ -24,6 +28,43 @@ export function projectsForSort(projects) {
       detail: [s.status === 'tentative' ? 'Tentative.' : '', s.note || ''].filter(Boolean).join(' '),
     })),
   }));
+  return named ? [...board, { id: NEW_PROJECT, name: named, date: null, keywords: [], tasks: [] }] : board;
+}
+
+// ---------- does the text name the project? ----------
+// A model handed a chat about something that isn't on the board files it under the nearest-looking
+// project: every event has a room. So code checks the one thing it can check: whether anything in
+// the text names the project at all. A change to a project nothing names is left out until the
+// president puts it back.
+
+// Words too common to stand for a project: "order" in "Merch order", "meet" in "Meet the E-board".
+const COMMON = new Set(['meet', 'meeting', 'meetings', 'club', 'event', 'events', 'project', 'team', 'week', 'weekly',
+  'order', 'video', 'post', 'room', 'food', 'plan', 'night', 'party', 'case', 'with', 'from', 'this', 'that', 'your',
+  'first', 'last', 'next', 'fall', 'spring', 'general', 'social', 'year']);
+const CJK = /[\u3400-\u9fff]/;
+// "E-board", "e board" and "eboard" are one word.
+const fold = (text) => String(text || '').toLowerCase().replace(/[-\u2010-\u2015_'\u2019.]/g, '');
+
+// The words of a project's name that are its own: "Case comp kickoff" has comp and kickoff.
+export function ownWords(project) {
+  const words = new Set();
+  for (const name of [project.name, project.short]) {
+    for (const word of fold(name).split(/[^a-z0-9\u3400-\u9fff]+/)) {
+      if (COMMON.has(word)) continue;
+      if (CJK.test(word) ? word.length >= 2 : word.length >= 4) words.add(word);
+    }
+  }
+  return [...words];
+}
+
+const sameName = (a, b) => fold(a).replace(/\s+/g, ' ').trim() === fold(b).replace(/\s+/g, ' ').trim();
+
+export function namesProject(text, project) {
+  const words = ownWords(project);
+  if (!words.length) return true; // a name made only of common words can't be checked, so it isn't flagged
+  const folded = fold(text);
+  return words.some((word) => (CJK.test(word) ? folded.includes(word)
+    : new RegExp(`(^|[^a-z0-9])${word}(s|es)?($|[^a-z0-9])`).test(folded)));
 }
 
 // The chat shapes the server reads: "[Thu 10:01] Dana: text", a "Dana 10:01" line with the message
@@ -94,7 +135,8 @@ function newStep(task) {
 }
 
 // Every change the review shows, in the server's order: steps, then dates, then new projects.
-export function changesFrom(result, projects) {
+// `text` is what the president gave, and `named` the project they named in the review, if any.
+export function changesFrom(result, projects, text = '', named = '') {
   const byId = new Map(projects.map((p) => [p.id, p]));
   const changes = [];
   for (const update of result.updates || []) {
@@ -107,9 +149,33 @@ export function changesFrom(result, projects) {
     changes.push({ kind: 'date', on: true, project: project.id, projectName: project.short || project.name, title: 'Date',
       before: 'No date', date: found.date, quotes: found.date_quote ? [quoteOf(found.date_quote)] : [], check: found.check || null });
   }
+  // Nothing in the text names the project: left out, with the reason, until the president puts it
+  // back. This holds whatever else the server flagged about the change.
+  for (const change of changes) {
+    if (text && !namesProject(text, byId.get(change.project))) {
+      change.unnamed = true;
+      change.on = false;
+    }
+  }
+  // What the sorter found for the project the president named. It may file it under the name they
+  // gave, or offer it back as a new project of the same name: both are the one they asked for.
+  const steps = named ? (result.updates || []).filter((u) => u.event_id === NEW_PROJECT).map(newStep) : [];
+  let date = (named && (result.dates || []).find((d) => d.event_id === NEW_PROJECT)?.date) || null;
   for (const event of result.new_events || []) {
+    if (named && sameName(event.name, named)) {
+      steps.push(...(event.tasks || []).map(newStep));
+      date = date || event.date || null;
+      continue;
+    }
     changes.push({ kind: 'project', on: true, name: event.name, date: event.date || null, title: event.name,
       projectName: 'New project', quotes: (event.messages || []).map(quoteOf), steps: (event.tasks || []).map(newStep) });
+  }
+  // It sometimes does both, so the same step can arrive twice.
+  const titles = new Set();
+  const found = steps.filter((s) => !titles.has(fold(s.title)) && titles.add(fold(s.title)));
+  if (found.length) {
+    changes.unshift({ kind: 'project', direct: true, on: true, name: named, date, title: named, projectName: 'New project',
+      quotes: [], steps: found });
   }
   return changes;
 }
