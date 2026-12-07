@@ -282,7 +282,7 @@ function drawUpdate(focus) {
   SCROLLERS.forEach((part, i) => { const column = $('dlg').querySelector(part); if (column) column.scrollTop = at[i]; });
 }
 
-const newUpdate = (from) => ({ phase: 'form', from, text: '', error: '', line: 0, changes: [], messages: [], notice: '', missing: [] });
+const newUpdate = (from) => ({ phase: 'form', from, text: '', raw: '', name: '', named: '', error: '', line: 0, changes: [], messages: [], notice: '', missing: [] });
 
 function openUpdate() {
   state.update = newUpdate('your update');
@@ -296,9 +296,9 @@ async function readUpdate(text, from) {
     return drawUpdate('#up-text');
   }
   const run = ++updateRun;
-  Object.assign(u, { phase: 'reading', from, error: '', line: 0 });
+  Object.assign(u, { phase: 'reading', from, raw: text, error: '', line: 0 });
   drawUpdate();
-  const asked = sortUpdate(asChat(text.trim(), timeStamp()), projectsForSort(state.projects), board.boardToday())
+  const asked = sortUpdate(asChat(text.trim(), timeStamp()), projectsForSort(state.projects, u.named), board.boardToday())
     .then((result) => ({ result }), (error) => ({ error }));
   for (let line = 1; line < 3; line += 1) {
     await wait(LINE_MS);
@@ -312,9 +312,19 @@ async function readUpdate(text, from) {
     Object.assign(u, { phase: 'form', error: error.message });
     return drawUpdate('#up-text');
   }
-  Object.assign(u, { phase: 'review', changes: changesFrom(result, state.projects), messages: result.messages || [],
+  Object.assign(u, { phase: 'review', changes: changesFrom(result, state.projects, text, u.named), messages: result.messages || [],
     notice: result.notice || '' });
   drawUpdate();
+}
+
+// "Read it again": the president named something that isn't on the board, so the same text is
+// sorted once more with that project in the list. It still isn't added until they apply.
+function readAgain() {
+  const u = state.update;
+  const name = (u?.name || '').trim();
+  if (!u || u.phase !== 'review' || !name) return;
+  u.named = name;
+  readUpdate(u.raw, u.from);
 }
 
 // What Slack brought in goes through the same review.
@@ -341,8 +351,9 @@ function moveChange(index) {
   const to = change && board.findProject(change.check?.event_id);
   if (!to) return;
   const same = to.steps.find((s) => s.title.toLowerCase() === change.title.toLowerCase());
+  // The server found that project named in the quote, so the change is no longer a guess.
   Object.assign(change, { project: to.id, projectName: to.short || to.name, step: same ? same.id : null,
-    before: same ? change.before : null, check: null });
+    before: same ? change.before : null, check: null, unnamed: false, on: true });
   drawUpdate();
 }
 
@@ -377,6 +388,7 @@ const clicks = {
     drawUpdate();
   },
   upMove: moveChange,
+  upAgain: readAgain,
   upApply: applyUpdate,
   copyReply,
   startOver() { state.confirmClear = true; render(); },
@@ -411,6 +423,7 @@ document.addEventListener('input', (e) => {
   if (id === 'code') saveCode(value);
   if (state.draft && DRAFT_FIELDS[id]) state.draft[DRAFT_FIELDS[id]] = value;
   if (state.update && id === 'up-text') state.update.text = value;
+  if (state.update && id === 'up-name') state.update.name = value;
   if (state.reply && id === 'reply-text') state.reply.text = value;
   if (state.draft && dataset.stepTitle !== undefined) state.draft.steps[Number(dataset.stepTitle)].title = value;
 });
@@ -434,6 +447,7 @@ document.addEventListener('submit', (e) => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('shade').hidden) closeModal();
+  if (e.key === 'Enter' && e.target?.id === 'up-name') readAgain(); // naming the new project, then Return
 });
 
 onOtherTab(() => {
