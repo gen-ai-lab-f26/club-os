@@ -2,6 +2,7 @@
 // Nothing on the board changes until the president taps Apply.
 import { state, boardToday, findProject } from './board.js';
 import { usedBy } from './update.js';
+import { STATUSES } from './rank.js';
 import { esc, dateLabel, deadlineLabel } from './format.js';
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -67,6 +68,12 @@ function conflictHtml(c, i) {
 }
 
 function checkHtml(c, i) {
+  const unnamed = c.unnamed ? `<p class="chk"><b>Check:</b> nothing you gave me names ${esc(c.projectName)}. Put it back only if that's what this is about.</p>` : '';
+  return unnamed + wrongPlaceHtml(c, i);
+}
+
+// The server's own check: the quote names another project, or a day that isn't this project's.
+function wrongPlaceHtml(c, i) {
   if (!c.check) return '';
   const other = c.check.event_id && c.check.event_id !== c.project ? findProject(c.check.event_id) : null;
   if (other) return `<p class="chk"><b>Check:</b> this may belong to ${esc(other.short || other.name)}. <button class="link" data-up-move="${i}">Move it there</button></p>`;
@@ -75,9 +82,19 @@ function checkHtml(c, i) {
   return '';
 }
 
+// A new project's steps, each with its status and the words behind it.
+function foundSteps(c) {
+  if (c.kind !== 'project' || !c.steps.length) return '';
+  const lines = c.steps.map((s) => {
+    const said = s.quotes[s.quotes.length - 1];
+    return `<li><b>${esc(s.title)}</b> · ${esc(s.status === 'needs_you' ? 'Needs you' : STATUSES[s.status] || 'Not started')}${s.note ? `<br>${esc(s.note)}` : ''}${said ? quoteHtml(said) : ''}</li>`;
+  }).join('');
+  const where = c.direct ? 'It goes on your board when you apply.' : 'It goes to the overview as a suggestion, and you decide there.';
+  return `<ul class="found">${lines}</ul><p class="cd">${where}</p>`;
+}
+
 function changeHtml(c, i) {
-  const steps = c.kind === 'project' && c.steps.length
-    ? `<p class="cd">${c.steps.map((s) => esc(s.title)).join(' · ')}. It goes to the overview as a suggestion, and you decide there.</p>` : '';
+  const steps = foundSteps(c);
   return `<article class="chg${c.on ? '' : ' off'}" data-change="${i}">
     <div class="chead"><span class="num">${i + 1}</span><span class="klbl">${esc(c.projectName)}</span><button class="link" data-up-toggle="${i}">${c.on ? 'Leave out' : 'Put back'}</button></div>
     <p class="ct"><b>${esc(c.title)}</b></p>
@@ -96,6 +113,20 @@ function messageHtml(m, used) {
   </div>`;
 }
 
+// Changes left out because nothing names their project, or no changes at all: the text may be
+// about something that isn't on the board. The president names it and Docket reads again.
+function somethingNewHtml(u) {
+  const unnamed = u.changes.filter((c) => c.unnamed);
+  const found = u.changes.some((c) => c.kind === 'project');
+  if (u.named && !found) return `<p class="notice">I read it again with ${esc(u.named)} in mind and found nothing for it. You can add it yourself with + New project.</p>`;
+  if (u.named || found || (!unnamed.length && u.changes.length)) return '';
+  const why = unnamed.length
+    ? `I left ${plural(unnamed.length, 'change')} out, because nothing here names ${esc([...new Set(unnamed.map((c) => c.projectName))].join(' or '))}.`
+    : 'Nothing here matched a project on your board.';
+  return `<div class="newp"><p><b>Is this about something that isn't on your board yet?</b> ${why} Name it and I'll read it again.</p>
+    <div class="row"><input class="inp" id="up-name" aria-label="Name of the new project" placeholder="Spring gala" value="${esc(u.name || '')}"><button class="btn line" data-up-again>Read it again</button></div></div>`;
+}
+
 // A copied chat only says "[图片]" where a picture was. Docket can't see it, and says so.
 const PICTURE = /^\[(?:图片|照片|视频|文件|Image|Photo|Video|File)\]/i;
 
@@ -111,6 +142,7 @@ function reviewHtml(u) {
     <p class="hint">From ${u.from === 'Slack' ? 'Slack' : 'what you gave me'}. Nothing changes until you apply.</p>
     ${u.notice ? `<p class="notice">${esc(u.notice)}</p>` : ''}${missing}
     ${pictures ? `<p class="notice">${plural(pictures, 'picture')} in this chat can't be read. If one shows a decision or a confirmation, add it as a line of your own.</p>` : ''}
+    ${somethingNewHtml(u)}
     <div class="rev">
       <section class="revchat"><p class="dsec"><span>What you gave me</span><span class="n">${skipped ? `${plural(skipped, 'message')} skipped` : ''}</span></p>
         <div class="msgs">${u.messages.map((m) => messageHtml(m, used)).join('')}</div></section>
