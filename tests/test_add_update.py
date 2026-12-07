@@ -51,6 +51,15 @@ ANSWER = {"updates": [
      "quotes": [{"n": 9, "text": "Venue deposits are due Dec 15"}], "decision": None, "deadline": {"n": 9, "text": "due Dec 15"}, "choices": []}]}],
     "dates": []}
 
+# A chat about something that isn't on the board. Nothing in it names any project.
+NO_NAME = "[Fri 09:00] Lena: Hall B is confirmed, got the email\n[Fri 09:05] Omar: we need 5 mics and a projector for the panel"
+GUESSED = {"updates": [update("gm", "gm-room", "Confirmed", "Hall B is confirmed.", (1, "Hall B is confirmed")),
+                       update("gm", "new", "Asked", "5 mics and a projector.", (2, "we need 5 mics and a projector"), task_name="AV equipment")],
+           "new_events": [], "dates": []}
+RENAMED = {"updates": [update("new-project", "new", "Confirmed", "Hall B is confirmed.", (1, "Hall B is confirmed"), task_name="Room"),
+                       update("new-project", "new", "Asked", "5 mics and a projector.", (2, "we need 5 mics and a projector"), task_name="AV equipment")],
+           "new_events": [], "dates": []}
+
 WRONG_ROOM = "[Fri 09:00] Jordan: Hall C is confirmed for the case comp kickoff"
 FILED_WRONG = {"updates": [update("gm", "gm-room", "Confirmed", "Hall C is confirmed.", (1, "Hall C is confirmed"))], "new_events": [], "dates": []}
 SLACK = {"text": CHAT.replace("[Fri", "[#events Fri"), "links": ["https://example.slack.com/p%d" % n for n in range(10)],
@@ -58,11 +67,15 @@ SLACK = {"text": CHAT.replace("[Fri", "[#events Fri"), "links": ["https://exampl
 
 
 def server(answer=ANSWER, slack=SLACK):
-    """Answers the page's requests: a Slack read with `slack`, a sort with the real server and a made-up model answer."""
+    """Answers the page's requests: a Slack read with `slack`, a sort with the real server and a made-up model answer.
+
+    `answer` can be a function of the request, for a page that sorts twice."""
     def reply(request):
-        if json.loads(request) == {}:
+        sent = json.loads(request)
+        if sent == {}:
             return slack
-        made_up = {"choices": [{"message": {"content": json.dumps(answer)}}], "usage": {"prompt_tokens": 1, "completion_tokens": 1, "cost": 0}}
+        content = json.dumps(answer(sent) if callable(answer) else answer)
+        made_up = {"choices": [{"message": {"content": content}}], "usage": {"prompt_tokens": 1, "completion_tokens": 1, "cost": 0}}
         with tempfile.TemporaryDirectory() as folder, \
                 mock.patch.object(app, "RUN_LOG", Path(folder) / "runs.jsonl"), \
                 mock.patch.object(app, "setting", lambda name: FAKE_KEY if name == "OPENROUTER_API_KEY" else ""), \
@@ -211,10 +224,70 @@ class AddUpdate(unittest.TestCase):
     def test_the_wrong_project_flag_shows_and_the_change_can_be_moved(self):
         page = self.load(*read(WRONG_ROOM), sort=server(FILED_WRONG))
         self.assertIn("Check: this may belong to Case comp kickoff. Move it there", page["dlg"])
+        self.assertIn("0 of 1 kept", page["dlg"])  # nothing in the chat names the GM either, so it starts left out
         page = self.load(*read(WRONG_ROOM), ["click", "up-move", "0"], sort=server(FILED_WRONG))
         self.assertNotIn("Check:", page["dlg"])
         self.load(*read(WRONG_ROOM), ["click", "up-move", "0"], APPLY, sort=server(FILED_WRONG))
         self.assertEqual((self.step("gm-room")["status"], self.step("kick-room")["note"]), ("tentative", "Hall C is confirmed."))
+
+    # ---------- a chat about something that isn't on the board ----------
+
+    def test_changes_to_a_project_nothing_names_are_left_out(self):
+        page = self.load(*read(NO_NAME), sort=server(GUESSED))
+        for text in ("I found 2 updates", "0 of 2 kept", "Check: nothing you gave me names Meet the E-board.", "Put back",
+                     "Is this about something that isn't on your board yet?", "I left 2 changes out", "Read it again", "Done"):
+            self.assertIn(text, page["dlg"])
+        page = self.load(*read(NO_NAME), APPLY, sort=server(GUESSED))
+        self.assertIn("Nothing changed.", page["toast"])
+        self.assertEqual(self.storage, {})  # the model's guess never reached the board
+        self.load(*read(NO_NAME), ["click", "up-toggle", "0"], APPLY, sort=server(GUESSED))
+        self.assertEqual(self.step("gm-room")["status"], "confirmed")  # only because the president put it back
+
+    def test_a_chat_that_names_its_projects_is_not_flagged(self):
+        page = self.load(*read(), sort=server())
+        self.assertNotIn("nothing you gave me names", page["dlg"])
+        self.assertNotIn("isn't on your board yet", page["dlg"])
+
+    def test_naming_a_new_project_reads_again_and_adds_it_on_apply(self):
+        answers = server(lambda sent: RENAMED if sent["events"][-1]["id"] == "new-project" else GUESSED)
+        again = [*read(NO_NAME), ["type", "up-name", "Spring panel"], ["click", "up-again"], ["wait"]]
+        page = self.load(*again, sort=answers)
+        self.assertEqual(self.requests[1]["events"][-1], {"id": "new-project", "name": "Spring panel", "date": None, "keywords": [], "tasks": []})
+        self.assertEqual(self.requests[1]["text"], NO_NAME)
+        for text in ("I found 1 update", "New project", "Spring panel", "2 steps found", "Room · Confirmed", "AV equipment · Asked",
+                     "“Hall B is confirmed, got the email” Lena", "It goes on your board when you apply.", "Apply 1 change"):
+            self.assertIn(text, page["dlg"])
+        self.assertNotIn("Meet the E-board", page["dlg"])
+        self.assertEqual(self.storage, {})
+        page = self.load(*again, APPLY, sort=answers)
+        self.assertIn("Updated 1 thing.", page["toast"])
+        added = self.board()["projects"][-1]
+        self.assertEqual((added["name"], [(s["title"], s["status"]) for s in added["steps"]]), ("Spring panel", [("Room", "confirmed"), ("AV equipment", "asked")]))
+        self.assertEqual((added["steps"][0]["proof"]["who"], self.step("gm-room")["status"]), ("Lena", "tentative"))
+        self.assertIn("Spring panel", page["side"])
+        self.setUp()
+        self.load(*again, APPLY, ["click", "undo"], sort=answers)
+        self.assertNotIn("Spring panel", [p["name"] for p in self.board()["projects"]])
+
+    def test_a_new_project_the_sorter_offers_back_under_the_same_name_is_the_one_asked_for(self):
+        room = update("new-project", "new", "Confirmed", "Hall B is confirmed.", (1, "Hall B is confirmed"), task_name="Room")
+        offered = {"updates": [room], "dates": [], "new_events": [{"name": "spring panel", "tasks": [  # the same step, both ways
+            {"task_name": "Room", "status": "Confirmed", "conflict": False, "detail": "Hall B is confirmed.",
+             "quotes": [{"n": 1, "text": "Hall B is confirmed"}], "decision": None, "deadline": None, "choices": []}]}]}
+        answers = server(lambda sent: offered if sent["events"][-1]["id"] == "new-project" else GUESSED)
+        again = [*read(NO_NAME), ["type", "up-name", "Spring panel"], ["click", "up-again"], ["wait"]]
+        page = self.load(*again, sort=answers)
+        self.assertIn("It goes on your board when you apply.", page["dlg"])
+        self.assertIn("1 step found", page["dlg"])
+        self.assertNotIn("as a suggestion", page["dlg"])
+        self.load(*again, APPLY, sort=answers)
+        self.assertEqual([(p["name"], len(p["steps"])) for p in self.board()["projects"]][-1], ("Spring panel", 1))
+        self.assertNotIn("spring panel", [s["name"].lower() for s in self.board()["spotted"]])
+
+    def test_reading_again_and_finding_nothing_says_so(self):
+        answers = server(lambda sent: {"updates": [], "new_events": [], "dates": []})
+        page = self.load(*read(NO_NAME), ["type", "up-name", "Spring panel"], ["click", "up-again"], ["wait"], sort=answers)
+        self.assertIn("I read it again with Spring panel in mind and found nothing for it.", page["dlg"])
 
     def test_a_server_problem_keeps_the_text_and_changes_nothing(self):
         page = self.load(*read(), sort=lambda request: {"status": 413, "detail": "That chat is too long."})
