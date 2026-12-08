@@ -55,7 +55,7 @@ Two changes came out of the first run: a button for decisions the chat may have 
 | Old news shown as new | 3 items: room and food, 5 teams, gala | 1 item: gala, suggested as a new event |
 | Words to read | 329 | 122 |
 
-Words are the plain answer against Docket's review screen, without buttons or the folded-away Skipped list. Each Chinese character counts as one word. **Whether a president can really tell what changed needs a person.** We only counted what each answer gets right and how long it is. Ask outside testers to find the two changes, and time them.
+Words are the plain answer against Docket's review screen, without buttons or the folded-away Skipped list. Each Chinese character counts as one word. **Whether a president can really tell what changed needs a person.** We only counted what each answer gets right and how long it is. Ask outside testers to find the two changes, and time them. The two sessions on 2026-12-07 had no task and no timing, so this is still open.
 
 **One run isn't enough, so we repeated the sorting.** Docket only, with a one-off script. These answers weren't saved.
 
@@ -147,9 +147,17 @@ There were no false flags in the 21 right long-chat sorts, or in 50 other sorts 
 
 | Tester (role, not name) | Date | What they tried | Where they got stuck | What we changed |
 | --- | --- | --- | --- | --- |
-| | | | | |
-| | | | | |
-| | | | | |
+| President of a Stern fraternity | 2026-12-07 | Explored Docket freely after a short introduction. No task list | Couldn't find where to sync with Slack. Said the board is good at showing where things stand, and wanted it to help carry a decision out, such as writing the reply | Slack is now a labelled button. After Assign or Ask, Docket shows the message to copy |
+| President of a Tisch club | 2026-12-07 | Explored Docket freely after a short introduction. No task list | Found the layout confusing and some information repeated. Said "How we work" doesn't need a place of its own. Expected three plain statuses, a board of columns, a timeline that runs sideways and a view of what each member is working on | "How we work" moved to the bottom of the sidebar. The rest we didn't build, and say why below |
+
+**How the sessions ran.** Eason sat with each president. He gave a short introduction, then each one used Docket themselves with no task list, and he wrote down what they said. The notes are in their words, tidied, and nothing is added. Two limits. The introduction means neither of them started cold, so this isn't a no-coaching test in the strict sense. And with no task, we can't say whether either could finish one.
+
+**What they asked for that we didn't build, and why.**
+
+- **A board of columns, and tracking each member's current job.** That is a team task board. The person taking notes summed the list up as a Slack bot plus Notion, and those tools exist. Docket is for the president alone: the few things that need them, each settled in a tap.
+- **A layout like Slack, and a timeline that runs sideways.** Both are redesigns we couldn't build and put in front of a tester again before the demo.
+- **Three statuses: untouched, in progress, finished.** Docket keeps Not started, Asked, Confirmed and Done. "Asked, no answer yet" is the state Docket exists to show, and three statuses would hide it.
+- **Repeated information.** The note doesn't say which. Moving "How we work" takes one repeat out of the sidebar, because each project already shows the rules its steps cite. The rest is open.
 
 ## 4. One real failure, and the fix
 
@@ -158,9 +166,44 @@ There were no false flags in the 21 right long-chat sorts, or in 50 other sorts 
 - **What we changed:** when a chat says an open decision is confirmed or done, the decision now says "The chat may have settled this", shows the quote and offers one button, such as **Mark confirmed**. The president still makes the call, and can undo it. If a later chat casts doubt, the offer goes away.
 - **How we checked the fix:** we replayed the AI's saved answer from the first run through the page's code. The offer appeared with Ivy's message, the button confirmed the speaker, and Undo brought the decision back. The offer also appeared in every later run of check 3. Nobody has tried it in a browser yet.
 
+**A second one, from a real chat (2026-12-06).**
+
+- **What broke:** the first real chat we tried was read as 243 anonymous lines. It is 81 WeChat messages between one of our own clubs' event lead and operations lead about booking a room, copied from a phone. That copy puts the name on one line, the date and time on the next, and the message under it. Docket only knew the shape with the name and time on one line, so every name and every date became a "message" of its own, and no message had a sender.
+- **How we found it:** by pasting the real chat. Every made-up chat in our tests was in a shape we had written ourselves. The real chat stays out of this repo.
+- **What we changed:** `parse_chat` in `app.py` now reads the name / date / message shape, and the page recognises it as a chat. Without that, Add update would have sent all 243 lines as the president's own note.
+- **How we checked the fix:** the same real chat now reads as 81 messages, all 81 with a sender and a time, from 2 people, Nov 26 to Dec 4. Three tests in [`tests/test_add_update.py`](./tests/test_add_update.py) check the shape with a made-up chat, and the older WeChat test still passes. The next entry is what happened when the live model sorted it.
+
+**A third one, from the same real chat and the live model (2026-12-07).**
+
+- **What broke:** Docket filed a whole chat under a project it had nothing to do with. The chat is about a conference that wasn't on the board. The model put every change under the sample board's "Meet the E-board", marked that event's room Confirmed with the conference's room, and didn't suggest a new project. No check fired, because the wrong-project check only fires when a message names another project on the board. One tap on Apply would have put a wrong room on the board.
+- **How we found it:** the first time the live model ran through Add update, on a president's own laptop. In the run we read in full, 4 of 4 changes were filed this way. With the conference added as a project first, the same chat gave 2 changes, both in the right project.
+- **What we changed:** code now checks the one thing it can check: whether anything in the text names the project. A change to a project the text never names is left out, with the reason, until the president puts it back. The review then asks whether this is about something that isn't on the board yet. The president names it, Docket reads the same text again with that project in the list, and what it finds goes on the board as a new project when they apply.
+- **How we checked the fix:** the same chat, three more first reads with the live model: 16 of 16 guessed changes were left out, in runs of 6, 7 and 3. Read again with a name, the last run built the project with 4 steps (the room, the AV request, the stage and chairs, the food), each with a message behind it, and left out the 2 guesses that came back. On the made-up chat that fits the sample board nothing was flagged: 6 of 6 and 7 of 7 changes kept in two live runs. Five tests in [`tests/test_add_update.py`](./tests/test_add_update.py) cover it with made-up chats.
+- **What the fix itself got wrong on the way:** its first try kept 1 of 5 guesses, because a change the server had already flagged for another reason skipped the new check. And the model sometimes filed the named project two ways at once, so its steps arrived twice (8, not 4). Both are fixed and tested.
+
+**A fourth, from the outside testers (2026-12-07).**
+
+- **What broke:** the fraternity president couldn't find where to sync with Slack. It was a line of small grey text in the top bar, "Slack read 9:02" or "Slack not connected", that didn't look like something to tap. She also said the board showed her where things stood and then left the next step to her. That is the first risk in [`INTENT.md`](./INTENT.md): a tap changes the board and nobody else hears about it. The Tisch club president said "How we work" was in the way among the projects.
+- **How we found it:** the two testers' notes in section 3.
+- **What we changed:** three small things, all in the page.
+  1. The Slack line is now a button, **Sync Slack**, with "Last read 9:02" next to it. Without a token it says **Connect Slack** and opens a short explanation: Docket only reads, where the token goes, that the online copy has Slack switched off, and a button to Add update instead. This departs from the spec's "quiet line", because a quiet line is what the tester missed.
+  2. After **Assign** or **Ask [name]**, Docket shows the message to copy, such as: *Hi Priya, can you own "Room posted publicly" for Meet the E-board? It is due Wed, Dec 9. Tell me if that doesn't work for you.* It is written from a template with what's on the board, not by AI, so it costs nothing and can only say what the board says. Docket still doesn't send it. Undo takes the message away with the change.
+  3. "How we work" moved to the bottom of the sidebar, small, next to Settings. The tester suggested a tiny icon. We kept the words, because a first-time president can't know what an icon means.
+- **How we checked the fix:** 4 new tests and 4 changed ones in [`tests/test_saving.py`](./tests/test_saving.py). 7 of the 8 fail on the old code. We also opened the page from `app.py` (with the same Starlette stand-in as the tests) in headless Chrome at 1280px and 390px wide, with a made-up Slack read, and looked at each change. That caught a mistake of ours: on a phone the new button made the top bar 2px wider than the screen. The top bar now wraps, and nothing scrolls sideways.
+- **What we haven't checked:** neither tester has seen the changed version. We don't know that a president sends the message after copying it.
+
 ## 5. Known limits
 
 *What it still can't do, or does badly. Say it before someone else finds it.*
+
+- **It can't see pictures.** A copied chat only says a picture was there. In the real chat above, 8 of 81 messages were pictures, and one of them was the email that confirmed the room. The review now says how many pictures it couldn't read and asks the president to add anything that matters as a line of their own. It doesn't read them.
+- **Nothing is sent.** After a decision that came from a chat, Docket shows a drafted reply to copy. After Assign or Ask, it shows a message written from a template. The president still has to paste and send both. "Sounds good" only writes down what Docket would do, and the lines under "What I'm doing" are plans, not actions.
+- **It can call something confirmed too early.** In the real chat the last word on the room is a question nobody answered. Docket still wrote Confirmed, with Dec 6 in some runs and Saturday in others.
+- **The same chat doesn't sort the same way twice.** Six first reads of the real chat gave 3 to 7 changes. With the conference already on the board, one read missed the AV request that other reads found.
+- **The name check only knows the words in a project's name.** If a chat calls "Meet the E-board" the GM, a correct change is left out and costs a tap to put back. We chose that over a wrong board.
+- **Only Slack remembers what was reviewed.** Paste the same chat twice and the review offers the same changes twice. Nothing changes until Apply, so the cost is a second look, not a wrong board.
+- **Meeting notes are read like any other text.** The spec's flag for "decided in the meeting, never shared in Slack" isn't built.
+- **A new project found in a chat waits behind the one already suggested.** The overview shows one suggestion at a time.
 
 ## 6. Code checks (synthetic)
 
@@ -182,6 +225,9 @@ There were no false flags in the 21 right long-chat sorts, or in 50 other sorts 
 | 2026-12-04 | Same tests, after adding `SLACK_WINDOW_HOURS`, with some live tests turned off | 93 run: 89 passed, 4 live tests skipped |
 | 2026-12-04 | Same command, after v2 slices 1–2 (new overview and project page) | 104 run: 77 passed, including 2 live tests. 27 skipped on purpose, see below |
 | 2026-12-05 | Same command, after v2 slice 3 (New project and `/api/breakdown`) | 125 run: 98 passed, including 3 live tests. The same 27 skipped on purpose |
+| 2026-12-06 | Same tests, after v2 slice 4 (Add update). Run in a Linux sandbox that has no FastAPI and no macOS: Starlette stood in for FastAPI, and Node for the JavaScript engine | 145 run: 115 passed. 30 skipped: the same 27, and the 3 live tests, because the sandbox has no key. **Not yet run on a Mac with the real ones** |
+| 2026-12-07 | Same tests and the same stand-ins, after the name check and "Read it again" | 150 run: 120 passed. The same 30 skipped. **Still not run on a Mac with the real ones** |
+| 2026-12-07 | Same tests and the same stand-ins, after the Slack button, the message to copy and moving "How we work" | 154 run: 124 passed. The same 30 skipped. **Still not run on a Mac with the real ones** |
 
 **v2 slices 1–2, 2026-12-04.** The overview and project page from `SPEC_V2.md`, with the made-up sample club in [`seed.json`](./app/static/seed.json). The 19 page tests in [`tests/test_saving.py`](./tests/test_saving.py) run the page's real code in macOS's JavaScript engine. Every model answer in them is made up, and none of them call the model.
 
@@ -191,6 +237,22 @@ There were no false flags in the 21 right long-chat sorts, or in 50 other sorts 
 - **Slack:** the top bar shows the real time of the last read, at most once an hour unless tapped. It says "read", not "synced", because nothing is sorted into projects until slice 4. A Slack error changed nothing.
 - **Skipped on purpose:** 27 tests in `test_questions.py`, `test_misfiled.py` and `test_slack.py` that drive the v1 paste panel and Slack button. Two of them are live tests. They come back with Add update in slice 4. The backend tests in those files still ran.
 - **Screenshots:** we compared headless Chrome screenshots with the mocks by eye. No person has tried v2 yet.
+
+**v2 slice 4, Add update, 2026-12-06.** The one box and the review from `SPEC_V2.md`. It reuses `POST /api/sort` unchanged, apart from the new chat shape in section 4. The 17 page tests in [`tests/test_add_update.py`](./tests/test_add_update.py) run the page's real code against the real `/api/sort`, with a made-up answer in place of the model's. The live model first ran through these screens a day later (the next note).
+
+- **Nothing changes until Apply:** the review showed 6 changes for a made-up 10-message chat, each with its project, the step in bold, a before and after line such as "Tentative → Confirmed", and the message it came from. 3 messages of small talk were marked skipped. Closing the review saved nothing. Apply changed the steps, kept the words behind each new status, and Undo put everything back. One change left out stayed out.
+- **Unsure becomes a question:** two rooms for the interviews showed as "Two answers" with a tap for each and "Not sure yet". Untouched, the step went to Asked and said which two. It never picked one.
+- **A decision from a chat:** a $240 catering quote became a Decision card with three options and "By Mon", from the deadline the server read out of "by Monday noon". Deciding showed the drafted reply with **Copy reply**. No request left the page.
+- **Wrong project:** when the made-up model filed a kickoff room under the GM, the server's check showed in the review, and "Move it there" put it on the kickoff's room step.
+- **A typed line is the president's own:** text with no names or times is sent as lines from "You", which the sorter is told to trust. A pasted chat is sent as it is.
+- **Slack goes through the same review:** a read never changes the board. The top bar offers "Review 10 new", the review names the channel Docket can't read, and after Apply only messages it hasn't shown before come back.
+- **In a browser:** headless Chrome, driven step by step against the real `app.py` with the same made-up model answer and a made-up Slack read: the box, the review, the picked answer, the new Decision card, the copied reply (read back from the clipboard) and Undo. No errors in the console. Compared with the rest of v2 by eye. **No person has tried it yet.**
+
+**Add update with the live model, 2026-12-07.** On one of our laptops, with `deepseek/deepseek-v4-flash`. One of us pasted the real chat by hand once. Every other run was the coding agent driving a browser on that laptop. The numbers are from that laptop's run log: 12 sorts and 1 breakdown, $0.010 in all. **Nobody outside the team has tried it yet.**
+
+- **Cost and time:** a sort cost $0.0004 to $0.0021 and took 4 to 23 seconds. 4 of the 12 needed the second request, because the first answer didn't fit the format.
+- **The made-up chat that fits the sample board, twice:** 6 and 7 changes, all kept, none flagged. The first run found what we had written by hand as the expected answer: the room confirmed, the post still asked, the judges confirmed, a decision on the $240 food quote with three options and "By Mon", two answers for the interview room, and Winter formal as a new project. Apply said "Updated 6 things." Deciding gave the drafted reply "Yes, go ahead with $240."
+- **The real chat:** section 4 has what broke and the fix, and section 5 what is still wrong.
 
 **v2 slice 3, New project, 2026-12-05.** `POST /api/breakdown` and the modal from `design/mocks/new-project.html`. The 10 tests in [`tests/test_breakdown.py`](./tests/test_breakdown.py) check the server, and 11 in [`tests/test_new_project.py`](./tests/test_new_project.py) check the modal through the page's real code. All but one use made-up model answers.
 

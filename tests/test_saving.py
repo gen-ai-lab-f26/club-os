@@ -78,12 +78,12 @@ class Saving(unittest.TestCase):
         self.assertIn("Make Priya the owner? I'll remind her the moment the room is set.", page["view"])
         self.assertIn("One question, when you have a sec", page["view"])
         self.assertIn("Friday, December 4", page["top"])
-        self.assertIn("Slack not connected", page["top"])  # no fixed time: only a real read sets it
+        self.assertIn("Connect Slack", page["top"])  # no fixed time: only a real read sets it
         side = page["side"]
         self.assertLess(side.index("Events"), side.index("Meet the E-board"))
         self.assertLess(side.index("Other work"), side.index("Recap video"))
         self.assertLess(side.index("Recap video"), side.index("How we work"))
-        self.assertTrue(side.rstrip().endswith("Settings"))
+        self.assertTrue(side.rstrip().endswith("How we work Settings"))  # the rules sit at the bottom, out of the projects' way
         for old in ("Paste a chat", "Quick note", "Start over"):
             self.assertNotIn(old, side)
 
@@ -101,7 +101,7 @@ class Saving(unittest.TestCase):
         page = self.load()
         self.assertIn("4 things need you.", page["view"])
         self.assertEqual([label.split(" · ")[0] for label in self.labels(page)], ["No owner", "Decision", "Stuck"])
-        self.assertIn("Check in with Mira? I'll ask for a new date.", page["view"])
+        self.assertIn("Check in with Mira? I'll write the message asking for a new date.", page["view"])  # it writes, it doesn't send
 
     def test_nothing_is_saved_until_something_changes(self):
         self.load(["click", "go", "project:gm"], ["click", "go", "settings"])
@@ -123,8 +123,39 @@ class Saving(unittest.TestCase):
         self.assertIn("Who owns this?", page["dlg"])
         self.assertIn("Theo Events", page["dlg"])
         page = self.load(act("pick", "gm", "gm-post"), act("assign", "gm", "gm-post", "Theo"))
-        self.assertFalse(page["modalOpen"])
+        self.assertNotIn("Who owns this?", page["dlg"])  # the picker closed: what's open now is the message for Theo
+        self.assertIn("Message to Theo", page["dlg"])
         self.assertEqual(self.step("gm-post")["owner"], "Theo")
+
+    def test_assigning_drafts_the_message_and_sends_nothing(self):
+        page = self.load(act("assign", "gm", "gm-post", "Priya"))
+        self.assertTrue(page["modalOpen"])
+        for text in ("Message to Priya", "not by AI", "I don't send anything", "Copy message", "Not now",
+                     'Hi Priya, can you own "Room posted publicly" for Meet the E-board? It is due Wed, Dec 9. '
+                     "Tell me if that doesn't work for you."):
+            self.assertIn(text, page["dlg"])
+        self.assertEqual(self.requests, [])  # no request left the page: no AI wrote it, and nothing was sent
+        self.assertIn("Priya owns it now.", page["toast"])
+
+    def test_copying_the_message_closes_it(self):
+        page = self.load(act("assign", "gm", "gm-post", "Priya"), ["click", "copy-reply"])
+        self.assertFalse(page["modalOpen"])
+        self.assertIn("Copied. Paste it wherever you talk to Priya.", page["toast"])
+        self.assertEqual(self.step("gm-post")["owner"], "Priya")
+
+    def test_asking_for_a_new_date_drafts_the_message(self):
+        def change(board):
+            food = next(s for p in board["projects"] for s in p["steps"] if s["id"] == "kick-food")
+            food["due"] = "2026-12-02"  # past its date with nothing new: stuck
+        self.save_board(change)
+        page = self.load(act("nudge", "kickoff", "kick-food"))
+        self.assertEqual(self.step("kick-food")["status"], "asked")
+        for text in ("Message to Mira", "I don't send anything", "Copy message",
+                     'Hi Mira, "Food ordered" for Case comp kickoff was due Wed, Dec 2 and I haven\'t seen an update. '
+                     "What new date works for you? If something is in the way, tell me."):
+            self.assertIn(text, page["dlg"])
+        self.assertIn("Marked as asked. The message for Mira is ready.", page["toast"])
+        self.assertEqual(self.requests, [])
 
     def test_decision_closes_with_one_tap(self):
         page = self.load(act("decide", "merch", "merch-decide", "0"))
@@ -149,6 +180,7 @@ class Saving(unittest.TestCase):
         page = self.load(act("assign", "gm", "gm-post", "Priya"), ["click", "undo"])
         self.assertEqual(self.step("gm-post")["owner"], "")
         self.assertIn("3 things need you.", page["view"])
+        self.assertFalse(page["modalOpen"])  # the drafted message goes away with the change it was about
 
     def test_spotted_project_can_be_added_or_waved_off(self):
         page = self.load(["click", "add-spot", "spot-panel"])
@@ -228,14 +260,25 @@ class Saving(unittest.TestCase):
 
     def test_slack_shows_the_real_time_of_the_last_read(self):
         page = self.load()
-        self.assertIn("Slack not connected", page["top"])
+        self.assertIn("Connect Slack", page["top"])
+        self.assertNotIn("Sync Slack", page["top"])  # nothing to sync until it's connected
         page = self.slack_read()
         self.assertEqual(self.requests, [{}])  # it read, and only read
-        self.assertRegex(page["top"], r"Slack read \d{1,2}:\d{2}")
+        self.assertRegex(page["top"], r"Sync Slack Last read \d{1,2}:\d{2}")
         self.assertNotIn("9:02", page["top"])
         self.assertNotIn("synced", page["top"])  # nothing is sorted until slice 4
         self.assertEqual(self.board()["slackInbox"]["text"], "[Fri 09:00] Dana: room is KMC")
         self.assertIsInstance(self.board()["slackAt"], int)
+
+    def test_connect_slack_says_how_and_offers_add_update(self):
+        page = self.load(["click", "slack-help"])
+        self.assertTrue(page["modalOpen"])
+        for text in ("Connect Slack", "Slack isn't connected on this copy of Docket", "It only reads. It can't post.",
+                     "SLACK_BOT_TOKEN", "The online copy has Slack switched off.", "+ Add update"):
+            self.assertIn(text, page["dlg"])
+        self.assertEqual(self.requests, [])  # explaining it reads nothing
+        page = self.load(["click", "slack-help"], ["click", "add-update"])
+        self.assertIn("Paste a chat, paste meeting notes, or just type.", page["dlg"])
 
     def test_slack_is_read_at_most_once_an_hour_unless_asked(self):
         self.slack_read()

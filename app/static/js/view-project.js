@@ -41,7 +41,8 @@ function stepHtml(step, today, key) {
   return `<li class="step${key ? tint(step, today) : ''}">
     <span class="when">${esc(whenText(step, today))}</span>
     <div><p class="ttl"><b>${esc(step.title)}</b>${chips(step, today)}</p>
-    ${note ? `<p class="note">${esc(note)}</p>` : ''}</div>
+    ${note ? `<p class="note">${esc(note)}</p>` : ''}
+    ${step.proof ? `<p class="proof">“${esc(step.proof.text)}”${step.proof.who ? ` <span>${esc(step.proof.who)}${step.proof.from ? ', ' + esc(step.proof.from) : ''}</span>` : ''}</p>` : ''}</div>
   </li>`;
 }
 

@@ -35,7 +35,7 @@ export function cardKind(step, today) {
 
 // The day a card is about: the event's date for an event, else when the step is due.
 function cardDay(project, step, kind) {
-  if (kind === 'decision') return 'By ' + shortDay(step.due, project.today);
+  if (kind === 'decision') return step.due ? 'By ' + shortDay(step.due, project.today) : '';
   if (kind === 'late') return '';
   const day = project.type === 'event' && project.when?.date ? project.when.date : step.due;
   return shortDay(day, project.today);
@@ -78,7 +78,7 @@ function cardText(project, step, kind, people) {
   return { // stuck
     headline: ask.headline || `${step.title} is past its date.`,
     fact: ask.fact || `Was due ${dateLabel(step.due)}. Nothing new since.`,
-    offer: `Check in with ${step.owner}? I'll ask for a new date.`,
+    offer: `Check in with ${step.owner}? I'll write the message asking for a new date.`,
     buttons: [{ label: `Ask ${step.owner}`, action: 'nudge' }, { label: 'I\'ll handle it', action: 'handle' }],
   };
 }
