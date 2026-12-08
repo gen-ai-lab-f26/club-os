@@ -47,7 +47,7 @@ Nothing changes without the president. Every card is an offer, and nothing happe
 - Accounts or a board shared with the e-board. The board is saved only in the browser where it was made
 
 ## 9. Riskiest assumption
-**First, follow-through.** A tap in Docket changes the board, but nobody else hears about it, because Docket doesn't send anything yet. If the new owner never finds out, the hand-off still drops.
+**First, follow-through.** A tap in Docket changes the board, but nobody else hears about it, because Docket doesn't send anything yet. If the new owner never finds out, the hand-off still drops. An outside tester asked for the same thing, so after Assign or Ask, Docket now shows a message to copy. The president still has to send it, and we haven't checked whether they do.
 
 **Second, the habit.** The board is only as fresh as the last update. If presidents stop pasting chats, it goes out of date, like the shared spreadsheet one of our clubs kept forgetting to update. Not tested yet. Next, two or three presidents use it for three days without reminders, and we count the days they update it.
 
