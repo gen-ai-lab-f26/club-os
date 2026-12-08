@@ -2,7 +2,7 @@
 import * as board from './board.js';
 import { esc, timeStamp } from './format.js';
 import { slackReady, pullSlack, breakDown, sortUpdate } from './api.js';
-import { sidebarHtml, topHtml } from './view-shell.js';
+import { sidebarHtml, topHtml, slackHelpHtml } from './view-shell.js';
 import { overviewHtml } from './view-overview.js';
 import { projectHtml } from './view-project.js';
 import { rulesHtml, settingsHtml } from './view-pages.js';
@@ -153,6 +153,7 @@ function act(value) {
   render();
   toast(message, true);
   if (action === 'decide') offerReply(project, step, Number(extra));
+  if (action === 'assign' || action === 'nudge') offerMessage(action, project, step);
 }
 
 // A decision that came from a chat has a drafted reply. Docket shows it and never sends it.
@@ -161,6 +162,15 @@ function offerReply(project, step, index) {
   const draft = decision?.options[index]?.draft;
   if (!draft) return;
   state.reply = { to: decision.asker || '', text: draft, project, error: '' };
+  showModal(replyHtml(state.reply), '#reply-text');
+}
+
+// After "Assign" or "Ask them" the president still has to tell that person. Docket shows the
+// message, written from the board, and never sends it.
+function offerMessage(action, project, step) {
+  const message = board.messageFor(action, project, step);
+  if (!message) return;
+  state.reply = { ...message, kind: 'message', project, error: '' };
   showModal(replyHtml(state.reply), '#reply-text');
 }
 
@@ -174,7 +184,7 @@ async function copyReply() {
     return showModal(replyHtml(reply), '#reply-text');
   }
   closeModal();
-  toast('Copied. Paste it where the question came from.');
+  toast(reply.kind === 'message' ? `Copied. Paste it wherever you talk to ${reply.to}.` : 'Copied. Paste it where the question came from.');
 }
 
 function oneTap(change) {
@@ -365,7 +375,9 @@ const clicks = {
   skipSpot: oneTap(board.skipSpotted),
   answer: oneTap((i) => board.answer(Number(i))),
   undo() {
+    const drafted = Boolean(state.reply); // a drafted message is about the change being undone
     if (board.undo()) {
+      if (drafted) closeModal();
       render();
       toast('Undone.');
     }
@@ -404,6 +416,7 @@ const clicks = {
   close: closeModal,
   panel(value) { state.panel = value; render(); },
   sync() { syncSlack(true); },
+  slackHelp() { showModal(slackHelpHtml()); },
 };
 
 // ---------- events ----------
