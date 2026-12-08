@@ -158,11 +158,16 @@ export function updateHtml(u) {
   return formHtml(u);
 }
 
-// The drafted reply, offered right after a decision that came from a chat. Docket never sends it.
+// A drafted message, offered right after a tap. Either the reply to a decision that came from a chat,
+// or the note to the person a step was just given to or asked about. Docket never sends it.
 export function replyHtml(reply) {
-  return `<h2>Reply${reply.to ? ` to ${esc(reply.to)}` : ''}</h2>
-    <p class="hint">Drafted from your decision. I don't send anything: copy it and paste it where the question came from.</p>
-    <textarea class="inp uptext short" id="reply-text" aria-label="Reply">${esc(reply.text)}</textarea>
+  const note = reply.kind === 'message';
+  const hint = note
+    ? `Written from what's on the board, not by AI. I don't send anything: copy it and send it to ${esc(reply.to)} yourself.`
+    : 'Drafted from your decision. I don\'t send anything: copy it and paste it where the question came from.';
+  return `<h2>${note ? 'Message' : 'Reply'}${reply.to ? ` to ${esc(reply.to)}` : ''}</h2>
+    <p class="hint">${hint}</p>
+    <textarea class="inp uptext short" id="reply-text" aria-label="${note ? 'Message' : 'Reply'}">${esc(reply.text)}</textarea>
     ${reply.error ? `<p class="error" role="alert">${esc(reply.error)}</p>` : ''}
-    <div class="foot"><span></span><span class="btns"><button class="btn line" data-close>Not now</button><button class="btn dark" data-copy-reply>Copy reply</button></span></div>`;
+    <div class="foot"><span></span><span class="btns"><button class="btn line" data-close>Not now</button><button class="btn dark" data-copy-reply>Copy ${note ? 'message' : 'reply'}</button></span></div>`;
 }
