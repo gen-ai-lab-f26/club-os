@@ -1,7 +1,7 @@
 // What Docket knows right now, and every way a tap can change it. Nothing here touches the page.
 // main.js saves the board in the browser after each change. The rest of `state` is only what's on screen.
 import { seed } from './data.js';
-import { realToday, shortDay } from './format.js';
+import { realToday, shortDay, dateLabel, daysBetween } from './format.js';
 import { dayOfDeadline } from './update.js';
 
 const copy = (value) => JSON.parse(JSON.stringify(value));
@@ -36,7 +36,7 @@ export const state = {
   picking: null,     // the step whose owner is being picked, as { project, step }
   panel: null,       // the project page's right panel when switched by hand: 'rules' or 'doing'
   update: null,      // the Add update modal while it's open. See main.js
-  reply: null,       // the drafted reply shown after a decision: { to, text }
+  reply: null,       // the drafted reply or message shown after a tap: { to, text, kind }
   draft: null,       // the New project modal while it's open. See main.js
   flash: null,       // the project just added, highlighted in the sidebar once
   slackOn: false,    // the server has a Slack token
@@ -144,7 +144,27 @@ export function nudge(projectId, stepId) {
   step.status = 'asked';
   touch(step);
   plan(projectId, `Asking ${step.owner} for a new date for "${step.title}".`, '', stepId);
-  return `I'll ask ${step.owner} for a new date.`;
+  return `Marked as asked. The message for ${step.owner} is ready.`;
+}
+
+// The message to send after "Assign" or "Ask them". Docket changed the board, but the person it's
+// about hasn't heard yet, and an outside tester asked for help with exactly that. It is written from
+// what's on the board, with no AI, so it can only say what the board says. Docket never sends it.
+export function messageFor(action, projectId, stepId) {
+  const project = findProject(projectId);
+  const step = findStep(projectId, stepId);
+  if (!project || !step?.owner) return null;
+  const task = `"${step.title}" for ${project.name}`;
+  const late = daysBetween(boardToday(), step.due) < 0;
+  if (action === 'assign') {
+    const due = step.due ? ` It ${late ? 'was' : 'is'} due ${dateLabel(step.due)}.` : '';
+    return { to: step.owner, text: `Hi ${step.owner}, can you own ${task}?${due} Tell me if that doesn't work for you.` };
+  }
+  if (action === 'nudge') {
+    const due = step.due ? `was due ${dateLabel(step.due)}` : 'is still open';
+    return { to: step.owner, text: `Hi ${step.owner}, ${task} ${due} and I haven't seen an update. What new date works for you? If something is in the way, tell me.` };
+  }
+  return null;
 }
 
 // The rules a project's steps cite, in the order the steps cite them.
