@@ -78,7 +78,7 @@ function cardText(project, step, kind, people) {
   return { // stuck
     headline: ask.headline || `${step.title} is past its date.`,
     fact: ask.fact || `Was due ${dateLabel(step.due)}. Nothing new since.`,
-    offer: `Check in with ${step.owner}? I'll ask for a new date.`,
+    offer: `Check in with ${step.owner}? I'll write the message asking for a new date.`,
     buttons: [{ label: `Ask ${step.owner}`, action: 'nudge' }, { label: 'I\'ll handle it', action: 'handle' }],
   };
 }
