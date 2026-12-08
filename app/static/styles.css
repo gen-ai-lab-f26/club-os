@@ -34,6 +34,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .nav{display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;border-radius:12px;font-size:15px;color:#7A7266}
 .nav:hover{color:var(--ink)}
 .nav.on{background:var(--soft);color:var(--ink);font-weight:600}
+.nav.quiet{font-size:13px;padding:6px 12px;color:var(--faint)}
 .dot{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block}
 .side .lbl{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#A39A8B;margin:18px 12px 2px}
 .plus{width:24px;height:24px;border-radius:8px;background:var(--ink);color:var(--bg);font-size:16px;line-height:24px;text-align:center;letter-spacing:0}
@@ -48,13 +49,17 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 /* ---------- top bar ---------- */
 .top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:14px}
 .ctx{font-size:15px;color:var(--faint)}
-.topright{display:flex;align-items:center;gap:18px}
+.topright{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap}
 .sync{font-size:14px;color:var(--faint);display:flex;align-items:center;gap:7px}
 .sync i{width:7px;height:7px;border-radius:50%;background:#7FB08A}
 .sync.off i{background:var(--line)}
 button.sync:hover{color:var(--ink)}
 .sync.busy i{background:var(--faint);animation:blink 1s ease-in-out infinite}
 .sync.err{color:var(--red)} .sync.err i{background:var(--red)}
+.slackbtn i{width:7px;height:7px;border-radius:50%;background:#7FB08A}
+.slackbtn.off i{background:var(--line)}
+.readat{font-size:13px;color:var(--faint);margin-left:-8px;white-space:nowrap}
+.readat.err{color:var(--red)}
 @keyframes blink{50%{opacity:.3}}
 
 /* ---------- type ---------- */
@@ -155,6 +160,8 @@ h1 .hot{color:var(--red)}
 @keyframes pop{from{transform:translateY(12px) scale(.98);opacity:0}}
 .dlg h2{font-family:var(--serif);font-weight:400;font-size:28px}
 .hint{font-size:14px;color:var(--faint);margin:6px 0 18px}
+.dlg .help{font-size:15px;line-height:1.5;margin:0 0 12px}
+.dlg .help code{font-family:ui-monospace,Menlo,monospace;font-size:13px;background:var(--soft);padding:1px 5px;border-radius:5px}
 .foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:20px;flex-wrap:wrap}
 .people{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .person{background:var(--panel);border-radius:14px;padding:12px 14px;box-shadow:inset 0 0 0 1.5px var(--line)}
