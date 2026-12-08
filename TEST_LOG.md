@@ -55,7 +55,7 @@ Two changes came out of the first run: a button for decisions the chat may have 
 | Old news shown as new | 3 items: room and food, 5 teams, gala | 1 item: gala, suggested as a new event |
 | Words to read | 329 | 122 |
 
-Words are the plain answer against Docket's review screen, without buttons or the folded-away Skipped list. Each Chinese character counts as one word. **Whether a president can really tell what changed needs a person.** We only counted what each answer gets right and how long it is. Ask outside testers to find the two changes, and time them.
+Words are the plain answer against Docket's review screen, without buttons or the folded-away Skipped list. Each Chinese character counts as one word. **Whether a president can really tell what changed needs a person.** We only counted what each answer gets right and how long it is. Ask outside testers to find the two changes, and time them. The two sessions on 2026-12-07 had no task and no timing, so this is still open.
 
 **One run isn't enough, so we repeated the sorting.** Docket only, with a one-off script. These answers weren't saved.
 
@@ -147,11 +147,10 @@ There were no false flags in the 21 right long-chat sorts, or in 50 other sorts 
 
 | Tester (role, not name) | Date | What they tried | Where they got stuck | What we changed |
 | --- | --- | --- | --- | --- |
-| Tester 1 (*role to add*) | *to add* | *to add* | Couldn't find where to sync with Slack. Said the board is good at showing where things stand, and wanted it to help carry a decision out, such as writing the reply | Slack is now a labelled button. After Assign or Ask, Docket shows the message to copy |
-| Tester 2 (*role to add*) | *to add* | *to add* | Found the layout confusing and some information repeated. Said "How we work" doesn't need a place of its own. Expected three plain statuses, a board of columns, a timeline that runs sideways and a view of what each member is working on | "How we work" moved to the bottom of the sidebar. The rest we didn't build, and say why below |
-| | | | | |
+| President of a Stern fraternity | 2026-12-07 | Explored Docket freely after a short introduction. No task list | Couldn't find where to sync with Slack. Said the board is good at showing where things stand, and wanted it to help carry a decision out, such as writing the reply | Slack is now a labelled button. After Assign or Ask, Docket shows the message to copy |
+| President of a Tisch club | 2026-12-07 | Explored Docket freely after a short introduction. No task list | Found the layout confusing and some information repeated. Said "How we work" doesn't need a place of its own. Expected three plain statuses, a board of columns, a timeline that runs sideways and a view of what each member is working on | "How we work" moved to the bottom of the sidebar. The rest we didn't build, and say why below |
 
-**What we know and don't (2026-12-07).** Both sets of notes were written down by someone else and passed to us in writing. They are in the testers' words, tidied, and nothing is added. We still have to add each tester's role, the date, what they were asked to try and whether anyone helped them. Until then these rows don't show the testers were uncoached.
+**How the sessions ran.** Eason sat with each president. He gave a short introduction, then each one used Docket themselves with no task list, and he wrote down what they said. The notes are in their words, tidied, and nothing is added. Two limits. The introduction means neither of them started cold, so this isn't a no-coaching test in the strict sense. And with no task, we can't say whether either could finish one.
 
 **What they asked for that we didn't build, and why.**
 
@@ -184,7 +183,7 @@ There were no false flags in the 21 right long-chat sorts, or in 50 other sorts 
 
 **A fourth, from the outside testers (2026-12-07).**
 
-- **What broke:** a tester couldn't find where to sync with Slack. It was a line of small grey text in the top bar, "Slack read 9:02" or "Slack not connected", that didn't look like something to tap. She also said the board showed her where things stood and then left the next step to her. That is the first risk in [`INTENT.md`](./INTENT.md): a tap changes the board and nobody else hears about it. A second tester said "How we work" was in the way among the projects.
+- **What broke:** the fraternity president couldn't find where to sync with Slack. It was a line of small grey text in the top bar, "Slack read 9:02" or "Slack not connected", that didn't look like something to tap. She also said the board showed her where things stood and then left the next step to her. That is the first risk in [`INTENT.md`](./INTENT.md): a tap changes the board and nobody else hears about it. The Tisch club president said "How we work" was in the way among the projects.
 - **How we found it:** the two testers' notes in section 3.
 - **What we changed:** three small things, all in the page.
   1. The Slack line is now a button, **Sync Slack**, with "Last read 9:02" next to it. Without a token it says **Connect Slack** and opens a short explanation: Docket only reads, where the token goes, that the online copy has Slack switched off, and a button to Add update instead. This departs from the spec's "quiet line", because a quiet line is what the tester missed.
