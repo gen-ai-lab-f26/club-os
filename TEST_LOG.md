@@ -147,9 +147,18 @@ There were no false flags in the 21 right long-chat sorts, or in 50 other sorts 
 
 | Tester (role, not name) | Date | What they tried | Where they got stuck | What we changed |
 | --- | --- | --- | --- | --- |
+| Tester 1 (*role to add*) | *to add* | *to add* | Couldn't find where to sync with Slack. Said the board is good at showing where things stand, and wanted it to help carry a decision out, such as writing the reply | Slack is now a labelled button. After Assign or Ask, Docket shows the message to copy |
+| Tester 2 (*role to add*) | *to add* | *to add* | Found the layout confusing and some information repeated. Said "How we work" doesn't need a place of its own. Expected three plain statuses, a board of columns, a timeline that runs sideways and a view of what each member is working on | "How we work" moved to the bottom of the sidebar. The rest we didn't build, and say why below |
 | | | | | |
-| | | | | |
-| | | | | |
+
+**What we know and don't (2026-12-07).** Both sets of notes were written down by someone else and passed to us in writing. They are in the testers' words, tidied, and nothing is added. We still have to add each tester's role, the date, what they were asked to try and whether anyone helped them. Until then these rows don't show the testers were uncoached.
+
+**What they asked for that we didn't build, and why.**
+
+- **A board of columns, and tracking each member's current job.** That is a team task board. The person taking notes summed the list up as a Slack bot plus Notion, and those tools exist. Docket is for the president alone: the few things that need them, each settled in a tap.
+- **A layout like Slack, and a timeline that runs sideways.** Both are redesigns we couldn't build and put in front of a tester again before the demo.
+- **Three statuses: untouched, in progress, finished.** Docket keeps Not started, Asked, Confirmed and Done. "Asked, no answer yet" is the state Docket exists to show, and three statuses would hide it.
+- **Repeated information.** The note doesn't say which. Moving "How we work" takes one repeat out of the sidebar, because each project already shows the rules its steps cite. The rest is open.
 
 ## 4. One real failure, and the fix
 
@@ -173,12 +182,23 @@ There were no false flags in the 21 right long-chat sorts, or in 50 other sorts 
 - **How we checked the fix:** the same chat, three more first reads with the live model: 16 of 16 guessed changes were left out, in runs of 6, 7 and 3. Read again with a name, the last run built the project with 4 steps (the room, the AV request, the stage and chairs, the food), each with a message behind it, and left out the 2 guesses that came back. On the made-up chat that fits the sample board nothing was flagged: 6 of 6 and 7 of 7 changes kept in two live runs. Five tests in [`tests/test_add_update.py`](./tests/test_add_update.py) cover it with made-up chats.
 - **What the fix itself got wrong on the way:** its first try kept 1 of 5 guesses, because a change the server had already flagged for another reason skipped the new check. And the model sometimes filed the named project two ways at once, so its steps arrived twice (8, not 4). Both are fixed and tested.
 
+**A fourth, from the outside testers (2026-12-07).**
+
+- **What broke:** a tester couldn't find where to sync with Slack. It was a line of small grey text in the top bar, "Slack read 9:02" or "Slack not connected", that didn't look like something to tap. She also said the board showed her where things stood and then left the next step to her. That is the first risk in [`INTENT.md`](./INTENT.md): a tap changes the board and nobody else hears about it. A second tester said "How we work" was in the way among the projects.
+- **How we found it:** the two testers' notes in section 3.
+- **What we changed:** three small things, all in the page.
+  1. The Slack line is now a button, **Sync Slack**, with "Last read 9:02" next to it. Without a token it says **Connect Slack** and opens a short explanation: Docket only reads, where the token goes, that the online copy has Slack switched off, and a button to Add update instead. This departs from the spec's "quiet line", because a quiet line is what the tester missed.
+  2. After **Assign** or **Ask [name]**, Docket shows the message to copy, such as: *Hi Priya, can you own "Room posted publicly" for Meet the E-board? It is due Wed, Dec 9. Tell me if that doesn't work for you.* It is written from a template with what's on the board, not by AI, so it costs nothing and can only say what the board says. Docket still doesn't send it. Undo takes the message away with the change.
+  3. "How we work" moved to the bottom of the sidebar, small, next to Settings. The tester suggested a tiny icon. We kept the words, because a first-time president can't know what an icon means.
+- **How we checked the fix:** 4 new tests and 4 changed ones in [`tests/test_saving.py`](./tests/test_saving.py). 7 of the 8 fail on the old code. We also opened the page from `app.py` (with the same Starlette stand-in as the tests) in headless Chrome at 1280px and 390px wide, with a made-up Slack read, and looked at each change. That caught a mistake of ours: on a phone the new button made the top bar 2px wider than the screen. The top bar now wraps, and nothing scrolls sideways.
+- **What we haven't checked:** neither tester has seen the changed version. We don't know that a president sends the message after copying it.
+
 ## 5. Known limits
 
 *What it still can't do, or does badly. Say it before someone else finds it.*
 
 - **It can't see pictures.** A copied chat only says a picture was there. In the real chat above, 8 of 81 messages were pictures, and one of them was the email that confirmed the room. The review now says how many pictures it couldn't read and asks the president to add anything that matters as a line of their own. It doesn't read them.
-- **Nothing is sent.** After a decision that came from a chat, Docket shows a drafted reply to copy. The president still pastes it where the question came from. Assigning an owner or tapping "Sounds good" only writes down what Docket would do.
+- **Nothing is sent.** After a decision that came from a chat, Docket shows a drafted reply to copy. After Assign or Ask, it shows a message written from a template. The president still has to paste and send both. "Sounds good" only writes down what Docket would do, and the lines under "What I'm doing" are plans, not actions.
 - **It can call something confirmed too early.** In the real chat the last word on the room is a question nobody answered. Docket still wrote Confirmed, with Dec 6 in some runs and Saturday in others.
 - **The same chat doesn't sort the same way twice.** Six first reads of the real chat gave 3 to 7 changes. With the conference already on the board, one read missed the AV request that other reads found.
 - **The name check only knows the words in a project's name.** If a chat calls "Meet the E-board" the GM, a correct change is left out and costs a tap to put back. We chose that over a wrong board.
@@ -208,6 +228,7 @@ There were no false flags in the 21 right long-chat sorts, or in 50 other sorts 
 | 2026-12-05 | Same command, after v2 slice 3 (New project and `/api/breakdown`) | 125 run: 98 passed, including 3 live tests. The same 27 skipped on purpose |
 | 2026-12-06 | Same tests, after v2 slice 4 (Add update). Run in a Linux sandbox that has no FastAPI and no macOS: Starlette stood in for FastAPI, and Node for the JavaScript engine | 145 run: 115 passed. 30 skipped: the same 27, and the 3 live tests, because the sandbox has no key. **Not yet run on a Mac with the real ones** |
 | 2026-12-07 | Same tests and the same stand-ins, after the name check and "Read it again" | 150 run: 120 passed. The same 30 skipped. **Still not run on a Mac with the real ones** |
+| 2026-12-07 | Same tests and the same stand-ins, after the Slack button, the message to copy and moving "How we work" | 154 run: 124 passed. The same 30 skipped. **Still not run on a Mac with the real ones** |
 
 **v2 slices 1–2, 2026-12-04.** The overview and project page from `SPEC_V2.md`, with the made-up sample club in [`seed.json`](./app/static/seed.json). The 19 page tests in [`tests/test_saving.py`](./tests/test_saving.py) run the page's real code in macOS's JavaScript engine. Every model answer in them is made up, and none of them call the model.
 
