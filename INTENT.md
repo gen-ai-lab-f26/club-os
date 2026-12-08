@@ -12,7 +12,7 @@
 - **Status on Dec 7.** The overview, one-tap actions, project pages and New project run on a made-up sample club. **Add update** connects the chat sorting our six checks test to those screens: the president pastes a chat or types a line, reviews every change next to the message it came from, and nothing changes until they apply. On Dec 7 it ran with the live model. A made-up chat that fits the sample board sorted as expected. A real chat about an event that wasn't on the board was filed under the wrong project, so a change to a project the text never names is now left out until the president puts it back.
 
 ## 3. Our core claim
-From the same week of club messages, a president finds every hand-off that needs them, and settles each in one tap, faster with Docket than by scrolling the chats or reading a plain AI chat's answer. We haven't tested this with presidents yet.
+From the same week of club messages, a president finds every hand-off that needs them, and settles each in one tap, faster with Docket than by scrolling the chats or reading a plain AI chat's answer. Two presidents outside the team explored Docket on Dec 7, with no task and no timing, so the claim itself is still untested.
 
 ## 4. Why not just use a plain AI chat?
 Accuracy is not the reason. On our five single-chat checks, a plain prompt to the same model scored 23 of 23 and Docket scored 22 of 23.
@@ -30,7 +30,7 @@ Nothing changes without the president. Every card is an offer, and nothing happe
 - **Drafting a project's steps.** About $0.0002 and 1 to 2 seconds.
 - **How we measured it.** DeepSeek V4.1 Flash through OpenRouter, using the cost OpenRouter reports for each run. The full results are in [`TEST_LOG.md`](./TEST_LOG.md).
 - **50 users, per month.** One sort a day each is 1,500 runs, about $2.70 in model cost at $0.0018 a run. Hosting is one always-on [Render](https://render.com/pricing) Starter web service at $7. There is no database, because the board is saved in the browser. About $10 a month in all, or $0.20 per president. We haven't load-tested one instance with 50 people.
-- **Per president.** One sort a day over a 15-week semester is 105 runs, or about $0.20 in model cost. Our price idea, $40 per club per semester, is untested. We ask each outside tester what they would pay.
+- **Per president.** One sort a day over a 15-week semester is 105 runs, or about $0.20 in model cost. Our price idea, $40 per club per semester, is untested. We meant to ask each outside tester what they would pay. The notes from the two sessions on Dec 7 have no answer.
 
 ## 7. Your first 50 users
 1. The presidents we already know, starting with the co-presidents of Eason's club.
